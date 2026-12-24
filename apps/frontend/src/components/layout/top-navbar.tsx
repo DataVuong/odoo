@@ -1,0 +1,238 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Bell,
+  Building2,
+  Check,
+  ChevronDown,
+  LayoutGrid,
+  LogOut,
+  MessageSquare,
+  Store,
+  User as UserIcon,
+} from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
+
+export function TopNavbar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, modules, switchCompany, logout } = useAuth();
+  const [companyOpen, setCompanyOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
+
+  const installedModules = modules.filter((m) => m.state === 'installed');
+  const activeModule = installedModules.find((m) =>
+    m.routes.some((r) => r.path !== '/apps' && pathname.startsWith(r.path)),
+  );
+  const activeCompany = user?.companies.find(
+    (c) => c.id === user.activeCompanyId,
+  );
+
+  const handleSwitchCompany = async (companyId: string) => {
+    if (companyId === user?.activeCompanyId) {
+      setCompanyOpen(false);
+      return;
+    }
+    setSwitching(true);
+    try {
+      await switchCompany(companyId);
+      setCompanyOpen(false);
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    router.replace('/login');
+  };
+
+  const brandLabel = activeModule?.name || 'Modular ERP';
+
+  return (
+    <header className="sticky top-0 z-40 flex h-12 items-center justify-between border-b border-white/10 bg-[#714b67] px-3.5 text-white shadow-xs">
+      <div className="flex items-center gap-2 overflow-hidden">
+        <Link
+          href="/apps"
+          title="App Switcher"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/90 transition hover:bg-white/15 hover:text-white"
+        >
+          <LayoutGrid className="h-[18px] w-[18px]" />
+        </Link>
+
+        <Link
+          href={activeModule?.routes[0]?.path || '/apps'}
+          className="shrink-0 pr-2 text-[14px] font-semibold tracking-tight text-white"
+        >
+          {brandLabel}
+        </Link>
+
+        <nav className="ml-1 hidden items-center gap-0.5 md:flex">
+          {pathname.startsWith('/apps') ? (
+            <>
+              <Link
+                href="/apps"
+                className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+                  pathname === '/apps'
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                App Switcher
+              </Link>
+              <Link
+                href="/apps/store"
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+                  pathname === '/apps/store'
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Store className="h-3.5 w-3.5" />
+                Cửa hàng
+              </Link>
+              <Link
+                href="/apps/showcase"
+                className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+                  pathname === '/apps/showcase'
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                View Components
+              </Link>
+            </>
+          ) : (
+            activeModule?.routes.map((route) => (
+              <Link
+                key={route.path}
+                href={route.path}
+                className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+                  pathname === route.path
+                    ? 'bg-white/20 text-white'
+                    : 'text-white/80 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {route.label}
+              </Link>
+            ))
+          )}
+        </nav>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <Link
+          href="/apps/showcase"
+          title="Activities & Chatter"
+          className="relative flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/15"
+        >
+          <Bell className="h-4 w-4" />
+        </Link>
+        <Link
+          href="/apps/showcase"
+          title="Thảo luận"
+          className="flex h-8 w-8 items-center justify-center rounded hover:bg-white/15"
+        >
+          <MessageSquare className="h-4 w-4" />
+        </Link>
+
+        {/* Company Switcher */}
+        <div className="relative">
+          <button
+            type="button"
+            disabled={switching}
+            onClick={() => {
+              setCompanyOpen((v) => !v);
+              setUserOpen(false);
+            }}
+            className="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium hover:bg-white/15"
+          >
+            <Building2 className="h-4 w-4 shrink-0" />
+            <span className="max-w-[130px] truncate hidden sm:inline">
+              {activeCompany?.name || 'Công ty'}
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+          </button>
+
+          {companyOpen && (
+            <div className="absolute right-0 mt-1 w-56 rounded-lg border border-slate-200 bg-white py-1 text-slate-800 shadow-lg">
+              <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Chuyển công ty
+              </div>
+              {user?.companies.map((c) => {
+                const isActive = c.id === user.activeCompanyId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => void handleSwitchCompany(c.id)}
+                    className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-slate-100"
+                  >
+                    <div>
+                      <div className="font-medium text-slate-900">{c.name}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {c.code} · {c.currency}
+                      </div>
+                    </div>
+                    {isActive && <Check className="h-4 w-4 text-[#714b67]" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* User Menu */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setUserOpen((v) => !v);
+              setCompanyOpen(false);
+            }}
+            className="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium hover:bg-white/15"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
+              <UserIcon className="h-3.5 w-3.5" />
+            </span>
+            <span className="max-w-[110px] truncate hidden sm:inline">
+              {user?.fullName || 'User'}
+            </span>
+          </button>
+
+          {userOpen && (
+            <div className="absolute right-0 mt-1 w-52 rounded-lg border border-slate-200 bg-white py-1 text-slate-800 shadow-lg">
+              <div className="border-b border-slate-100 px-3 py-2">
+                <div className="truncate text-xs font-semibold text-slate-900">
+                  {user?.fullName}
+                </div>
+                <div className="truncate text-[11px] text-slate-500">
+                  {user?.email}
+                </div>
+              </div>
+              <Link
+                href="/"
+                onClick={() => setUserOpen(false)}
+                className="block px-3 py-2 text-xs hover:bg-slate-100"
+              >
+                System Health
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-rose-600 hover:bg-rose-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Đăng xuất
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
