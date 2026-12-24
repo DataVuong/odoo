@@ -1,0 +1,18 @@
+{
+  "name": "odoo-erp-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:backend": "pnpm --filter @erp/backend start:dev",
+    "dev:worker": "pnpm --filter @erp/backend start:worker",
+    "dev:frontend": "pnpm --filter @erp/frontend dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test:be": "pnpm --filter @erp/backend test",
+    "test:fe": "pnpm --filter @erp/frontend typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}
