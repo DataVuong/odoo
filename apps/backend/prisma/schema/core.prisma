@@ -1,0 +1,206 @@
+model Company {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  code       String   @unique
+  currency   String   @default("VND")
+  logoUrl    String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  users      UserCompany[]
+  roles      Role[]
+  sequences  IrSequence[]
+  messages   MailMessage[]
+  activities MailActivity[]
+  attachments IrAttachment[]
+
+  @@map("res_companies")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  isArchived   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  companies          UserCompany[]
+  roles              UserRole[]
+  authoredMessages   MailMessage[]  @relation("MessageAuthor")
+  assignedActivities MailActivity[] @relation("ActivityAssignee")
+
+  @@map("res_users")
+}
+
+model UserCompany {
+  userId    String  @db.Uuid
+  companyId String  @db.Uuid
+  isDefault Boolean @default(false)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, companyId])
+  @@index([companyId])
+  @@map("res_user_companies")
+}
+
+model Role {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("res_roles")
+}
+
+model Permission {
+  id         String @id @default(uuid()) @db.Uuid
+  code       String @unique
+  moduleKey  String
+  modelName  String
+  action     String
+
+  roles RolePermission[]
+
+  @@index([moduleKey])
+  @@map("res_permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("res_role_permissions")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("res_user_roles")
+}
+
+model IrModule {
+  id          String    @id @default(uuid()) @db.Uuid
+  key         String    @unique
+  name        String
+  category    String
+  version     String
+  icon        String
+  summary     String
+  depends     String[]  @default([])
+  routes      Json      @default("[]")
+  permissions String[]  @default([])
+  autoInstall Boolean   @default(false)
+  state       String    @default("uninstalled")
+  installedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([state])
+  @@map("ir_modules")
+}
+
+model IrSequence {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  code       String
+  name       String
+  prefix     String
+  padding    Int      @default(4)
+  nextNumber Int      @default(1)
+  step       Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("ir_sequences")
+}
+
+model MailMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  resModel       String
+  resId          String   @db.Uuid
+  messageType    String   @default("comment")
+  body           String
+  authorId       String   @db.Uuid
+  trackingValues Json?
+  createdAt      DateTime @default(now())
+
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  author      User           @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  attachments IrAttachment[]
+
+  @@index([companyId, resModel, resId])
+  @@map("mail_messages")
+}
+
+model MailActivity {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  resModel     String
+  resId        String   @db.Uuid
+  activityType String
+  state        String   @default("planned")
+  summary      String
+  note         String?
+  dueDate      DateTime
+  assigneeId   String   @db.Uuid
+  createdBy    String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company  Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignee User    @relation("ActivityAssignee", fields: [assigneeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, resModel, resId])
+  @@index([assigneeId, state, dueDate])
+  @@map("mail_activities")
+}
+
+model IrAttachment {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  resModel    String
+  resId       String   @db.Uuid
+  messageId   String?  @db.Uuid
+  fileName    String
+  mimeType    String
+  fileSize    Int
+  storagePath String
+  url         String
+  createdBy   String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  message MailMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, resModel, resId])
+  @@map("ir_attachments")
+}

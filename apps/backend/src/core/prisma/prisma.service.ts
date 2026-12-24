@@ -1,6 +1,14 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 
+if (!process.env.DATABASE_URL) {
+  try {
+    (process as unknown as { loadEnvFile?: (path?: string) => void }).loadEnvFile?.();
+  } catch {
+    // Ignore when .env is absent
+  }
+}
+
 @Injectable()
 export class PrismaService
   extends PrismaClient
