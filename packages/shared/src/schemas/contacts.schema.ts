@@ -1,30 +1,86 @@
 import { z } from 'zod';
 
+const NO_SPECIAL_CHARS_REGEX = /^[\p{L}\p{N}\s]+$/u;
+const STREET_REGEX = /^[\p{L}\p{N}\s,./-]+$/u;
+const TAX_CODE_REGEX = /^\d+(-\d+)?$/;
+const PHONE_REGEX = /^\+?[0-9]{8,15}$/;
+
 export const PartnerAddressTypeSchema = z.enum(['invoice', 'delivery', 'other']);
 export type PartnerAddressType = z.infer<typeof PartnerAddressTypeSchema>;
 
 export const CreatePartnerAddressSchema = z.object({
   type: PartnerAddressTypeSchema.default('other'),
-  label: z.string().min(1),
-  street: z.string().min(1),
-  city: z.string().optional(),
-  phone: z.string().optional(),
+  label: z
+    .string()
+    .trim()
+    .min(1, 'Nhãn địa chỉ không được để trống')
+    .regex(NO_SPECIAL_CHARS_REGEX, 'Nhãn địa chỉ không được chứa ký tự đặc biệt'),
+  street: z
+    .string()
+    .trim()
+    .min(1, 'Địa chỉ không được để trống')
+    .regex(STREET_REGEX, 'Địa chỉ không được chứa ký tự đặc biệt'),
+  city: z
+    .string()
+    .trim()
+    .regex(NO_SPECIAL_CHARS_REGEX, 'Thành phố không được chứa ký tự đặc biệt')
+    .optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(PHONE_REGEX, 'Số điện thoại chỉ được nhập số (8–15 chữ số)')
+    .optional(),
 });
 
 export type CreatePartnerAddressInput = z.infer<typeof CreatePartnerAddressSchema>;
 
 export const CreatePartnerSchema = z.object({
-  name: z.string().min(1),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Tên đối tác không được để trống')
+    .regex(NO_SPECIAL_CHARS_REGEX, 'Tên đối tác không được chứa ký tự đặc biệt'),
   isCompany: z.boolean().default(true),
   parentId: z.string().uuid().optional().nullable(),
   isCustomer: z.boolean().default(true),
   isVendor: z.boolean().default(false),
   isEmployee: z.boolean().default(false),
-  taxCode: z.string().optional().nullable(),
-  email: z.string().email().optional().nullable(),
-  phone: z.string().optional().nullable(),
-  street: z.string().optional().nullable(),
-  city: z.string().optional().nullable(),
+  taxCode: z
+    .string()
+    .trim()
+    .regex(
+      TAX_CODE_REGEX,
+      'Mã số thuế chỉ được nhập số (không chứa chữ hoặc ký tự đặc biệt)',
+    )
+    .optional()
+    .nullable(),
+  email: z
+    .string()
+    .trim()
+    .email('Email không đúng định dạng')
+    .optional()
+    .nullable(),
+  phone: z
+    .string()
+    .trim()
+    .regex(
+      PHONE_REGEX,
+      'Số điện thoại chỉ được nhập số (8–15 chữ số, không chứa chữ)',
+    )
+    .optional()
+    .nullable(),
+  street: z
+    .string()
+    .trim()
+    .regex(STREET_REGEX, 'Địa chỉ không được chứa ký tự đặc biệt')
+    .optional()
+    .nullable(),
+  city: z
+    .string()
+    .trim()
+    .regex(NO_SPECIAL_CHARS_REGEX, 'Thành phố không được chứa ký tự đặc biệt')
+    .optional()
+    .nullable(),
   country: z.string().default('VN'),
   tags: z.array(z.string()).default([]),
   addresses: z.array(CreatePartnerAddressSchema).default([]),

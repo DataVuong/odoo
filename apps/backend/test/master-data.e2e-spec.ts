@@ -35,6 +35,28 @@ describe('Master Data Modules (e2e)', () => {
     await app.close();
   });
 
+  it('Contacts rejects special characters in name/city and letters in taxCode/phone', async () => {
+    const badRes = await request(app.getHttpServer())
+      .post('/api/v1/contacts')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: '@@#$%@#',
+        taxCode: 'abc123@@',
+        phone: 'saudjlashdad',
+        email: 'not-an-email',
+        street: '@@@',
+        city: '@@@',
+      })
+      .expect(400);
+
+    expect(badRes.body.fieldErrors.name).toBeDefined();
+    expect(badRes.body.fieldErrors.taxCode).toBeDefined();
+    expect(badRes.body.fieldErrors.phone).toBeDefined();
+    expect(badRes.body.fieldErrors.email).toBeDefined();
+    expect(badRes.body.fieldErrors.street).toBeDefined();
+    expect(badRes.body.fieldErrors.city).toBeDefined();
+  });
+
   it('Contacts CRUD + Chatter audit tracking works', async () => {
     const createRes = await request(app.getHttpServer())
       .post('/api/v1/contacts')

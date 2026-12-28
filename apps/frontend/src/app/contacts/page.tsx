@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import type { PartnerDto } from '@erp/shared';
+import { CreatePartnerSchema, type PartnerDto } from '@erp/shared';
 import { Building2, Mail, Phone, User } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
@@ -23,6 +23,7 @@ export default function ContactsPage() {
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const [form, setForm] = useState({
     name: '',
@@ -75,6 +76,8 @@ export default function ContactsPage() {
   const openNew = () => {
     setSelected(null);
     setCreating(true);
+    setFieldErrors({});
+    setError(null);
     setForm({
       name: '',
       isCompany: true,
@@ -92,6 +95,8 @@ export default function ContactsPage() {
   const openEdit = (p: PartnerDto) => {
     setCreating(false);
     setSelected(p);
+    setFieldErrors({});
+    setError(null);
     setForm({
       name: p.name,
       isCompany: p.isCompany,
@@ -107,27 +112,42 @@ export default function ContactsPage() {
   };
 
   const handleSave = async () => {
-    setSaving(true);
     setError(null);
+    setFieldErrors({});
+    const payload = {
+      ...form,
+      name: form.name.trim(),
+      taxCode: form.taxCode.trim() || null,
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      street: form.street.trim() || null,
+      city: form.city.trim() || null,
+    };
+
+    const parsed = CreatePartnerSchema.safeParse(payload);
+    if (!parsed.success) {
+      const flat = parsed.error.flatten().fieldErrors;
+      const nextErrors: Record<string, string> = {};
+      for (const [k, msgs] of Object.entries(flat)) {
+        if (msgs && msgs.length > 0) nextErrors[k] = msgs[0];
+      }
+      setFieldErrors(nextErrors);
+      setError('Vui lòng kiểm tra lại các trường thông tin không hợp lệ.');
+      return;
+    }
+
+    setSaving(true);
     try {
-      const payload = {
-        ...form,
-        taxCode: form.taxCode || null,
-        email: form.email || null,
-        phone: form.phone || null,
-        street: form.street || null,
-        city: form.city || null,
-      };
       if (selected) {
         const updated = await apiFetch<PartnerDto>(`/contacts/${selected.id}`, {
           method: 'PATCH',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(parsed.data),
         });
         setSelected(updated);
       } else {
         const created = await apiFetch<PartnerDto>('/contacts', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(parsed.data),
         });
         setCreating(false);
         setSelected(created);
@@ -278,9 +298,17 @@ export default function ContactsPage() {
                 </label>
                 <input
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    setFieldErrors((prev) => ({ ...prev, name: '' }));
+                  }}
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.name ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.name && (
+                  <p className="mt-1 text-xs text-rose-600">{fieldErrors.name}</p>
+                )}
               </div>
               <div className="flex flex-wrap gap-4 pt-1 text-xs">
                 <label className="flex items-center gap-1.5">
@@ -319,10 +347,23 @@ export default function ContactsPage() {
                   Mã số thuế
                 </label>
                 <input
+                  inputMode="numeric"
                   value={form.taxCode}
-                  onChange={(e) => setForm({ ...form, taxCode: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/[^0-9-]/g, '');
+                    setForm({ ...form, taxCode: digitsOnly });
+                    setFieldErrors((prev) => ({ ...prev, taxCode: '' }));
+                  }}
+                  placeholder="Ví dụ: 0312345678"
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.taxCode ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.taxCode && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.taxCode}
+                  </p>
+                )}
               </div>
             </div>
           }
@@ -335,39 +376,85 @@ export default function ContactsPage() {
                 <input
                   type="email"
                   value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setForm({ ...form, email: e.target.value });
+                    setFieldErrors((prev) => ({ ...prev, email: '' }));
+                  }}
+                  placeholder="name@company.com"
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.email ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.email && (
+                  <p className="mt-1 text-xs text-rose-600">{fieldErrors.email}</p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Điện thoại
                 </label>
                 <input
+                  inputMode="tel"
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    const phoneOnly = e.target.value.replace(/[^0-9+]/g, '');
+                    setForm({ ...form, phone: phoneOnly });
+                    setFieldErrors((prev) => ({ ...prev, phone: '' }));
+                  }}
+                  placeholder="Ví dụ: 0901234567"
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.phone ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.phone && (
+                  <p className="mt-1 text-xs text-rose-600">{fieldErrors.phone}</p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
                   Địa chỉ / Thành phố
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    placeholder="Số nhà, đường"
-                    value={form.street}
-                    onChange={(e) =>
-                      setForm({ ...form, street: e.target.value })
-                    }
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <input
-                    placeholder="Thành phố"
-                    value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value })}
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  />
+                  <div>
+                    <input
+                      placeholder="Số nhà, đường"
+                      value={form.street}
+                      onChange={(e) => {
+                        setForm({ ...form, street: e.target.value });
+                        setFieldErrors((prev) => ({ ...prev, street: '' }));
+                      }}
+                      className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                        fieldErrors.street
+                          ? 'border-rose-400'
+                          : 'border-slate-300'
+                      }`}
+                    />
+                    {fieldErrors.street && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {fieldErrors.street}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <input
+                      placeholder="Thành phố"
+                      value={form.city}
+                      onChange={(e) => {
+                        setForm({ ...form, city: e.target.value });
+                        setFieldErrors((prev) => ({ ...prev, city: '' }));
+                      }}
+                      className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                        fieldErrors.city
+                          ? 'border-rose-400'
+                          : 'border-slate-300'
+                      }`}
+                    />
+                    {fieldErrors.city && (
+                      <p className="mt-1 text-xs text-rose-600">
+                        {fieldErrors.city}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
