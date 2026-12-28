@@ -2,6 +2,21 @@ import { z } from 'zod';
 
 const COMPANY_NAME_REGEX = /^[\p{L}\p{N}\s]+$/u;
 
+export const SUPPORTED_CURRENCY_CODES = ['VND', 'USD'] as const;
+export type SupportedCurrencyCode = (typeof SUPPORTED_CURRENCY_CODES)[number];
+
+export const SupportedCurrencySchema = z.enum(SUPPORTED_CURRENCY_CODES, {
+  errorMap: () => ({ message: 'Chỉ hỗ trợ 2 loại tiền tệ: VND và USD' }),
+});
+
+export const SUPPORTED_CURRENCIES: Record<
+  SupportedCurrencyCode,
+  { code: SupportedCurrencyCode; name: string; symbol: string; defaultRate: number }
+> = {
+  VND: { code: 'VND', name: 'Vietnamese Dong', symbol: '₫', defaultRate: 1 },
+  USD: { code: 'USD', name: 'US Dollar', symbol: '$', defaultRate: 25400 },
+};
+
 export const UpdateCompanySchema = z.object({
   name: z
     .string()
@@ -9,7 +24,7 @@ export const UpdateCompanySchema = z.object({
     .min(1, 'Tên công ty không được để trống')
     .regex(COMPANY_NAME_REGEX, 'Tên công ty không được chứa ký tự đặc biệt')
     .optional(),
-  currency: z.string().trim().min(3).max(10).optional(),
+  currency: SupportedCurrencySchema.optional(),
   logoUrl: z.string().url().optional().nullable(),
 });
 
@@ -24,12 +39,7 @@ export const CreateTaxSchema = z.object({
 export type CreateTaxInput = z.infer<typeof CreateTaxSchema>;
 
 export const CreateCurrencySchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .min(3, 'Mã tiền tệ gồm 3–10 ký tự')
-    .max(10, 'Mã tiền tệ gồm 3–10 ký tự')
-    .regex(/^[A-Za-z]+$/, 'Mã tiền tệ chỉ gồm chữ cái (vd: VND, USD, EUR)'),
+  code: SupportedCurrencySchema,
   name: z.string().trim().min(1, 'Tên tiền tệ không được để trống'),
   symbol: z.string().trim().min(1, 'Ký hiệu không được để trống'),
   rateToBase: z.number().positive('Tỷ giá phải lớn hơn 0'),

@@ -4,12 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   CreateCurrencySchema,
   CreateTaxSchema,
+  SUPPORTED_CURRENCIES,
+  SUPPORTED_CURRENCY_CODES,
   UpdateCompanySchema,
   type CompanyDto,
   type CurrencyDto,
   type PartnerDto,
   type RoleDto,
   type SequenceDto,
+  type SupportedCurrencyCode,
   type TaxDto,
 } from '@erp/shared';
 import { RotateCcw } from 'lucide-react';
@@ -27,6 +30,8 @@ export default function SettingsPage() {
     'company',
   );
   const [companyName, setCompanyName] = useState('');
+  const [companyCurrency, setCompanyCurrency] =
+    useState<SupportedCurrencyCode>('VND');
   const [companyError, setCompanyError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
@@ -41,12 +46,13 @@ export default function SettingsPage() {
     type: 'sale' as 'sale' | 'purchase',
   });
 
-  // New Currency form
-  const [currForm, setCurrForm] = useState({
-    code: '',
-    name: '',
-    symbol: '',
-    rateToBase: '',
+  // Currency form (restricted to VND & USD)
+  const [currForm, setCurrForm] = useState<{
+    code: SupportedCurrencyCode;
+    rateToBase: string;
+  }>({
+    code: 'USD',
+    rateToBase: String(SUPPORTED_CURRENCIES.USD.defaultRate),
   });
 
   const loadSettings = useCallback(async () => {
@@ -62,8 +68,13 @@ export default function SettingsPage() {
         ]);
       setCompany(comp);
       setCompanyName(comp.name);
+      setCompanyCurrency(
+        comp.currency === 'USD' ? 'USD' : 'VND',
+      );
       setTaxes(taxList);
-      setCurrencies(currList);
+      setCurrencies(
+        currList.filter((c) => c.code === 'VND' || c.code === 'USD'),
+      );
       setRoles(roleList);
       setSequences(seqList);
       setArchivedContacts(archList);
@@ -82,7 +93,10 @@ export default function SettingsPage() {
   const handleSaveCompany = async () => {
     setCompanyError(null);
     setMessage(null);
-    const parsed = UpdateCompanySchema.safeParse({ name: companyName.trim() });
+    const parsed = UpdateCompanySchema.safeParse({
+      name: companyName.trim(),
+      currency: companyCurrency,
+    });
     if (!parsed.success) {
       setCompanyError(
         parsed.error.flatten().fieldErrors.name?.[0] ||
@@ -146,10 +160,11 @@ export default function SettingsPage() {
   const handleCreateCurrency = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
+    const meta = SUPPORTED_CURRENCIES[currForm.code];
     const parsed = CreateCurrencySchema.safeParse({
-      code: currForm.code.trim().toUpperCase(),
-      name: currForm.name.trim(),
-      symbol: currForm.symbol.trim(),
+      code: meta.code,
+      name: meta.name,
+      symbol: meta.symbol,
       rateToBase: Number(currForm.rateToBase),
     });
     if (!parsed.success) {
@@ -167,8 +182,10 @@ export default function SettingsPage() {
         method: 'POST',
         body: JSON.stringify(parsed.data),
       });
-      setCurrForm({ code: '', name: '', symbol: '', rateToBase: '' });
-      setMessage({ type: 'success', text: 'Đã lưu tiền tệ & tỷ giá.' });
+      setMessage({
+        type: 'success',
+        text: `Đã cập nhật tỷ giá ${meta.code} (${meta.symbol}).`,
+      });
       await loadSettings();
     } catch (err) {
       setMessage({
@@ -259,9 +276,29 @@ export default function SettingsPage() {
                 <p className="mt-1 text-xs text-rose-600">{companyError}</p>
               )}
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Tiền tệ mặc định
+              </label>
+              <select
+                value={companyCurrency}
+                onChange={(e) =>
+                  setCompanyCurrency(e.target.value as SupportedCurrencyCode)
+                }
+                className="w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              >
+                {SUPPORTED_CURRENCY_CODES.map((code) => {
+                  const meta = SUPPORTED_CURRENCIES[code];
+                  return (
+                    <option key={code} value={code}>
+                      {meta.code} — {meta.name} ({meta.symbol})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
             <div className="text-xs text-slate-500">
-              Mã công ty: <strong>{company.code}</strong> · Tiền tệ mặc định:{' '}
-              <strong>{company.currency}</strong>
+              Mã công ty: <strong>{company.code}</strong>
             </div>
             <button
               type="button"
@@ -344,39 +381,36 @@ export default function SettingsPage() {
 
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <h2 className="mb-3 text-sm font-semibold text-slate-900">
-                Tiền tệ & Tỷ giá
+                Tiền tệ & Tỷ giá (VND / USD)
               </h2>
               <form
                 onSubmit={(e) => void handleCreateCurrency(e)}
-                className="mb-4 grid grid-cols-2 gap-2"
+                className="mb-4 flex flex-wrap gap-2"
               >
-                <input
-                  placeholder="Mã (vd: EUR)"
+                <select
                   value={currForm.code}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextCode = e.target.value as SupportedCurrencyCode;
+                    const existing = currencies.find((c) => c.code === nextCode);
                     setCurrForm({
-                      ...currForm,
-                      code: e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase(),
-                    })
-                  }
-                  className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  placeholder="Ký hiệu (vd: €)"
-                  value={currForm.symbol}
-                  onChange={(e) =>
-                    setCurrForm({ ...currForm, symbol: e.target.value })
-                  }
-                  className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  placeholder="Tên (vd: Euro)"
-                  value={currForm.name}
-                  onChange={(e) =>
-                    setCurrForm({ ...currForm, name: e.target.value })
-                  }
-                  className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
+                      code: nextCode,
+                      rateToBase: String(
+                        existing?.rateToBase ??
+                          SUPPORTED_CURRENCIES[nextCode].defaultRate,
+                      ),
+                    });
+                  }}
+                  className="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  {SUPPORTED_CURRENCY_CODES.map((code) => {
+                    const meta = SUPPORTED_CURRENCIES[code];
+                    return (
+                      <option key={code} value={code}>
+                        {meta.code} — {meta.name} ({meta.symbol})
+                      </option>
+                    );
+                  })}
+                </select>
                 <div className="flex gap-1">
                   <input
                     type="text"
@@ -389,13 +423,13 @@ export default function SettingsPage() {
                         rateToBase: e.target.value.replace(/[^0-9.]/g, ''),
                       })
                     }
-                    className="min-w-0 flex-1 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                    className="w-28 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                   />
                   <button
                     type="submit"
-                    className="rounded bg-[#714b67] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#5e3d56]"
+                    className="rounded bg-[#714b67] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#5e3d56]"
                   >
-                    Thêm
+                    Lưu
                   </button>
                 </div>
               </form>

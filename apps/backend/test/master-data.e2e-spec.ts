@@ -167,5 +167,12 @@ describe('Master Data Modules (e2e)', () => {
 
     expect(currRes.body.some((c: { code: string }) => c.code === 'VND')).toBe(true);
     expect(currRes.body.some((c: { code: string }) => c.code === 'USD')).toBe(true);
+
+    // Reject unsupported currencies (only VND and USD allowed)
+    await request(app.getHttpServer())
+      .post('/api/v1/settings/currencies')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ code: 'EUR', name: 'Euro', symbol: '€', rateToBase: 27000 })
+      .expect(400);
   });
 });
