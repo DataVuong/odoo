@@ -15,8 +15,13 @@ import { PermissionGuard } from './core/rbac/permission.guard';
 import { RedisModule } from './core/redis/redis.module';
 import { SequenceModule } from './core/sequences/sequence.module';
 import { ContactsModule } from './modules/contacts/contacts.module';
+import { CrmModule } from './modules/crm/crm.module';
+import { PosModule } from './modules/pos/pos.module';
 import { ProductsModule } from './modules/products/products.module';
+import { RentalModule } from './modules/rental/rental.module';
+import { SalesModule } from './modules/sales/sales.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 
 @Module({
   imports: [
@@ -38,6 +43,11 @@ import { SettingsModule } from './modules/settings/settings.module';
     ContactsModule,
     ProductsModule,
     SettingsModule,
+    CrmModule,
+    SalesModule,
+    PosModule,
+    SubscriptionsModule,
+    RentalModule,
   ],
   providers: [
     {

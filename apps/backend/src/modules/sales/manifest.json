@@ -1,0 +1,20 @@
+{
+  "key": "sales",
+  "name": "Sales",
+  "category": "Sales & Revenue",
+  "version": "1.0.0",
+  "icon": "shopping-cart",
+  "summary": "Báo giá, Đơn bán hàng, Điều khoản thanh toán, Cổng ký khách hàng và xuất PDF.",
+  "depends": ["contacts", "products"],
+  "routes": [
+    { "label": "Đơn bán hàng", "path": "/sales" },
+    { "label": "Điều khoản thanh toán", "path": "/sales/payment-terms" }
+  ],
+  "permissions": [
+    "sales.sale_order.read",
+    "sales.sale_order.create",
+    "sales.sale_order.write",
+    "sales.sale_order.delete"
+  ],
+  "autoInstall": true
+}
