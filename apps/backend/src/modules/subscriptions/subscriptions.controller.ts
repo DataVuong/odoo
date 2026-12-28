@@ -51,6 +51,12 @@ export class SubscriptionsController {
     return this.subscriptionsService.listSubscriptions({ state, partnerId });
   }
 
+  @Get(':id')
+  @RequirePermission('subscriptions.subscription.read')
+  getById(@Param('id') id: string): Promise<SubscriptionDto> {
+    return this.subscriptionsService.getSubscriptionById(id);
+  }
+
   @Post()
   @RequirePermission('subscriptions.subscription.create')
   create(@Body() body: unknown): Promise<SubscriptionDto> {

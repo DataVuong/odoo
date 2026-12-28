@@ -86,6 +86,34 @@ export class RentalService {
     }));
   }
 
+  async getOrderById(id: string): Promise<RentalOrderDto> {
+    const companyId = this.requireCompanyId();
+    const row = await this.prisma.rentalOrder.findFirst({
+      where: { id, companyId, isArchived: false },
+      include: { lines: true },
+    });
+    if (!row) throw new NotFoundException(`RentalOrder ${id} not found`);
+    return this.toDto(row);
+  }
+
+  async cancelOrder(id: string): Promise<RentalOrderDto> {
+    const companyId = this.requireCompanyId();
+    const userId = this.requestContext.getUserId();
+    const existing = await this.prisma.rentalOrder.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) throw new NotFoundException(`RentalOrder ${id} not found`);
+    if (existing.state === 'returned') {
+      throw new BadRequestException('Cannot cancel a returned rental order');
+    }
+    const updated = await this.prisma.rentalOrder.update({
+      where: { id },
+      data: { state: 'cancelled', updatedBy: userId ?? null },
+      include: { lines: true },
+    });
+    return this.toDto(updated);
+  }
+
   async createOrder(input: CreateRentalOrderInput): Promise<RentalOrderDto> {
     const companyId = this.requireCompanyId();
     const userId = this.requestContext.getUserId();

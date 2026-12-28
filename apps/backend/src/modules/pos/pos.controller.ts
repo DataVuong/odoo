@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ClosePosSessionSchema,
@@ -61,6 +62,12 @@ export class PosController {
     return this.posService.transferTable(parsed.data);
   }
 
+  @Get('sessions')
+  @RequirePermission('pos.pos_order.read')
+  listSessions(@Query('configId') configId?: string): Promise<PosSessionDto[]> {
+    return this.posService.listSessions(configId);
+  }
+
   @Post('sessions/open')
   @RequirePermission('pos.pos_session.write')
   openSession(@Body() body: unknown): Promise<PosSessionDto> {
@@ -84,6 +91,18 @@ export class PosController {
     const parsed = ClosePosSessionSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.posService.closeSession(id, parsed.data);
+  }
+
+  @Get('orders')
+  @RequirePermission('pos.pos_order.read')
+  listOrders(
+    @Query('sessionId') sessionId?: string,
+    @Query('kitchenOnly') kitchenOnly?: string,
+  ) {
+    return this.posService.listOrders({
+      sessionId,
+      kitchenOnly: kitchenOnly === 'true',
+    });
   }
 
   @Post('orders')

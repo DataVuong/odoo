@@ -129,6 +129,16 @@ export class SubscriptionsService implements OnModuleInit {
     return rows.map((r) => this.toDto(r));
   }
 
+  async getSubscriptionById(id: string): Promise<SubscriptionDto> {
+    const companyId = this.requireCompanyId();
+    const row = await this.prisma.subscription.findFirst({
+      where: { id, companyId, isArchived: false },
+      include: { plan: true, lines: true },
+    });
+    if (!row) throw new NotFoundException(`Subscription ${id} not found`);
+    return this.toDto(row);
+  }
+
   async createSubscription(
     input: CreateSubscriptionInput,
   ): Promise<SubscriptionDto> {

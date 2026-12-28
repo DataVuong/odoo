@@ -192,6 +192,60 @@ export class PosService {
     return this.toSessionDto(session, 0, 0);
   }
 
+  async listSessions(configId?: string): Promise<PosSessionDto[]> {
+    const companyId = this.requireCompanyId();
+    const sessions = await this.prisma.posSession.findMany({
+      where: {
+        companyId,
+        ...(configId ? { configId } : {}),
+      },
+      include: {
+        orders: {
+          where: { state: 'paid' },
+          select: { amountTotal: true },
+        },
+      },
+      orderBy: { openedAt: 'desc' },
+      take: 30,
+    });
+    return sessions.map((s) => {
+      const totalSales = s.orders.reduce((sum, o) => sum + o.amountTotal, 0);
+      return this.toSessionDto(s, totalSales, s.orders.length);
+    });
+  }
+
+  async listOrders(filters: { sessionId?: string; kitchenOnly?: boolean }) {
+    const companyId = this.requireCompanyId();
+    const rows = await this.prisma.posOrder.findMany({
+      where: {
+        companyId,
+        ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
+        ...(filters.kitchenOnly
+          ? { kitchenStatus: { in: ['pending', 'preparing', 'ready'] } }
+          : {}),
+      },
+      include: {
+        lines: true,
+        table: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return rows.map((r) => ({
+      ...this.toOrderDto(r),
+      tableName: r.table?.name ?? null,
+      lines: r.lines.map((l) => ({
+        id: l.id,
+        productId: l.productId,
+        name: l.name,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        total: l.total,
+        note: l.note,
+      })),
+    }));
+  }
+
   async getSessionById(id: string): Promise<PosSessionDto> {
     const companyId = this.requireCompanyId();
     const session = await this.prisma.posSession.findFirst({

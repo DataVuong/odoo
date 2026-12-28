@@ -35,6 +35,18 @@ export class RentalController {
     return this.rentalService.listOrders({ state, partnerId });
   }
 
+  @Get('orders/:id')
+  @RequirePermission('rental.rental_order.read')
+  getOrderById(@Param('id') id: string): Promise<RentalOrderDto> {
+    return this.rentalService.getOrderById(id);
+  }
+
+  @Post('orders/:id/cancel')
+  @RequirePermission('rental.rental_order.write')
+  cancelOrder(@Param('id') id: string): Promise<RentalOrderDto> {
+    return this.rentalService.cancelOrder(id);
+  }
+
   @Post('orders')
   @RequirePermission('rental.rental_order.create')
   createOrder(@Body() body: unknown): Promise<RentalOrderDto> {
