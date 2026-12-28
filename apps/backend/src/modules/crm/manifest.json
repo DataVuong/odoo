@@ -1,0 +1,20 @@
+{
+  "key": "crm",
+  "name": "CRM",
+  "category": "Sales & Revenue",
+  "version": "1.0.0",
+  "icon": "target",
+  "summary": "Quản lý Lead, Cơ hội kinh doanh (Kanban Pipeline), doanh thu kỳ vọng và đội ngũ bán hàng.",
+  "depends": ["contacts", "products"],
+  "routes": [
+    { "label": "Pipeline", "path": "/crm" },
+    { "label": "Đội ngũ & Giai đoạn", "path": "/crm/config" }
+  ],
+  "permissions": [
+    "crm.crm_lead.read",
+    "crm.crm_lead.create",
+    "crm.crm_lead.write",
+    "crm.crm_lead.delete"
+  ],
+  "autoInstall": true
+}

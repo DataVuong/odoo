@@ -334,7 +334,117 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data)');
+  // ---- Phase 2: CRM Stages, Teams, Lost Reasons ----
+  const crmStages = [
+    { name: 'Mới', sequence: 10, defaultProbability: 10, isWon: false },
+    { name: 'Đủ điều kiện', sequence: 20, defaultProbability: 30, isWon: false },
+    { name: 'Đề xuất', sequence: 30, defaultProbability: 60, isWon: false },
+    { name: 'Thắng', sequence: 40, defaultProbability: 100, isWon: true },
+  ];
+  for (const s of crmStages) {
+    await prisma.crmStage.upsert({
+      where: { companyId_name: { companyId: company.id, name: s.name } },
+      update: {},
+      create: { companyId: company.id, ...s },
+    });
+  }
+
+  for (const teamName of ['Đội Kinh doanh Miền Nam', 'Đội Kinh doanh Miền Bắc']) {
+    await prisma.crmTeam.upsert({
+      where: { companyId_name: { companyId: company.id, name: teamName } },
+      update: {},
+      create: { companyId: company.id, name: teamName, leaderId: adminUser.id },
+    });
+  }
+
+  for (const reason of ['Giá cao', 'Chọn đối thủ', 'Không còn nhu cầu']) {
+    await prisma.crmLostReason.upsert({
+      where: { companyId_name: { companyId: company.id, name: reason } },
+      update: {},
+      create: { companyId: company.id, name: reason },
+    });
+  }
+
+  // ---- Phase 2: Sales Payment Terms ----
+  const paymentTerms = [
+    { name: 'Thanh toán ngay', days: 0 },
+    { name: 'Net 15', days: 15 },
+    { name: 'Net 30', days: 30 },
+  ];
+  for (const pt of paymentTerms) {
+    await prisma.paymentTerm.upsert({
+      where: { companyId_name: { companyId: company.id, name: pt.name } },
+      update: {},
+      create: { companyId: company.id, ...pt },
+    });
+  }
+
+  // ---- Phase 2: POS Configs, Payment Methods, Floors & Tables ----
+  await prisma.posConfig.upsert({
+    where: { companyId_name: { companyId: company.id, name: 'Cửa hàng Bán lẻ 01' } },
+    update: {},
+    create: { companyId: company.id, name: 'Cửa hàng Bán lẻ 01', mode: 'shop' },
+  });
+  const restaurantPos = await prisma.posConfig.upsert({
+    where: { companyId_name: { companyId: company.id, name: 'Nhà hàng POS 01' } },
+    update: {},
+    create: { companyId: company.id, name: 'Nhà hàng POS 01', mode: 'restaurant' },
+  });
+
+  const posMethods = [
+    { name: 'Tiền mặt', type: 'cash', isCash: true },
+    { name: 'Chuyển khoản / QR', type: 'bank_qr', isCash: false },
+    { name: 'Thẻ ngân hàng', type: 'card', isCash: false },
+  ];
+  for (const pm of posMethods) {
+    await prisma.posPaymentMethod.upsert({
+      where: { companyId_name: { companyId: company.id, name: pm.name } },
+      update: {},
+      create: { companyId: company.id, ...pm },
+    });
+  }
+
+  const existingFloors = await prisma.posFloor.count({
+    where: { configId: restaurantPos.id },
+  });
+  if (existingFloors === 0) {
+    const floor1 = await prisma.posFloor.create({
+      data: {
+        companyId: company.id,
+        configId: restaurantPos.id,
+        name: 'Tầng 1',
+        sequence: 10,
+      },
+    });
+    for (let i = 1; i <= 4; i++) {
+      await prisma.posTable.create({
+        data: {
+          companyId: company.id,
+          floorId: floor1.id,
+          name: `Bàn 0${i}`,
+          seats: 4,
+          posX: i * 120,
+          posY: 80,
+        },
+      });
+    }
+  }
+
+  // ---- Phase 2: Subscription Plans ----
+  const subPlans = [
+    { name: 'Gói Cơ bản (Tháng)', billingInterval: 'monthly', price: 1500000, trialDays: 0, autoRenew: true },
+    { name: 'Gói Doanh nghiệp (Quý)', billingInterval: 'quarterly', price: 4200000, trialDays: 7, autoRenew: true },
+    { name: 'Gói Toàn diện (Năm)', billingInterval: 'yearly', price: 15600000, trialDays: 14, autoRenew: true },
+  ];
+  for (const sp of subPlans) {
+    await prisma.subscriptionPlan.upsert({
+      where: { companyId_name: { companyId: company.id, name: sp.name } },
+      update: {},
+      create: { companyId: company.id, ...sp },
+    });
+  }
+
+  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2)');
 }
 
 main()

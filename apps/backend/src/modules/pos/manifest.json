@@ -1,0 +1,19 @@
+{
+  "key": "pos",
+  "name": "Point of Sale",
+  "category": "Sales & Revenue",
+  "version": "1.0.0",
+  "icon": "store",
+  "summary": "Điểm bán hàng POS cho Cửa hàng bán lẻ và Nhà hàng (mở/đóng ca, sơ đồ bàn, bếp WebSocket).",
+  "depends": ["sales", "products", "contacts"],
+  "routes": [
+    { "label": "Điểm bán hàng", "path": "/pos" },
+    { "label": "Màn hình bếp", "path": "/pos/kitchen" }
+  ],
+  "permissions": [
+    "pos.pos_order.read",
+    "pos.pos_order.create",
+    "pos.pos_session.write"
+  ],
+  "autoInstall": true
+}

@@ -1,0 +1,454 @@
+// ==================== CRM ====================
+
+model CrmStage {
+  id                 String   @id @default(uuid()) @db.Uuid
+  companyId          String   @db.Uuid
+  name               String
+  sequence           Int      @default(10)
+  defaultProbability Float    @default(10)
+  isWon              Boolean  @default(false)
+  isArchived         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  leads CrmLead[]
+
+  @@unique([companyId, name])
+  @@index([companyId, sequence])
+  @@map("crm_stages")
+}
+
+model CrmTeam {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  leaderId   String?  @db.Uuid
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  leads CrmLead[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("crm_teams")
+}
+
+model CrmLostReason {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  leads CrmLead[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("crm_lost_reasons")
+}
+
+model CrmLead {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  name            String
+  type            String   @default("opportunity") // lead | opportunity
+  state           String   @default("active") // active | won | lost
+  stageId         String?  @db.Uuid
+  teamId          String?  @db.Uuid
+  assigneeId      String?  @db.Uuid
+  partnerId       String?  @db.Uuid
+  contactName     String?
+  email           String?
+  phone           String?
+  expectedRevenue Float    @default(0)
+  probability     Float    @default(10)
+  priority        Int      @default(1)
+  lostReasonId    String?  @db.Uuid
+  lostNote        String?
+  description     String?
+  tags            String[] @default([])
+  customFields    Json     @default("{}")
+  isArchived      Boolean  @default(false)
+  createdBy       String?  @db.Uuid
+  updatedBy       String?  @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  stage      CrmStage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  team       CrmTeam?       @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  lostReason CrmLostReason? @relation(fields: [lostReasonId], references: [id], onDelete: SetNull)
+  saleOrders SaleOrder[]
+
+  @@index([companyId, state, isArchived])
+  @@index([companyId, stageId])
+  @@index([companyId, teamId])
+  @@map("crm_leads")
+}
+
+// ==================== SALES ====================
+
+model PaymentTerm {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  days       Int      @default(0)
+  note       String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  saleOrders SaleOrder[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("payment_terms")
+}
+
+model SaleOrder {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  partnerId     String    @db.Uuid
+  opportunityId String?   @db.Uuid
+  paymentTermId String?   @db.Uuid
+  state         String    @default("draft") // draft | sent | sale | done | cancel
+  orderDate     DateTime  @default(now())
+  validityDate  DateTime?
+  amountUntaxed Float     @default(0)
+  amountTax     Float     @default(0)
+  amountTotal   Float     @default(0)
+  portalToken   String    @unique @default(uuid()) @db.Uuid
+  signedBy      String?
+  signedAt      DateTime?
+  signatureData String?
+  note          String?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  opportunity CrmLead?        @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  paymentTerm PaymentTerm?    @relation(fields: [paymentTermId], references: [id], onDelete: SetNull)
+  lines       SaleOrderLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state, isArchived])
+  @@index([opportunityId])
+  @@map("sale_orders")
+}
+
+model SaleOrderLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  orderId         String   @db.Uuid
+  productId       String?  @db.Uuid
+  description     String
+  quantity        Float    @default(1)
+  unitPrice       Float    @default(0)
+  discountPercent Float    @default(0)
+  taxRate         Float    @default(10)
+  subtotal        Float    @default(0)
+  taxAmount       Float    @default(0)
+  total           Float    @default(0)
+  createdAt       DateTime @default(now())
+
+  order SaleOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("sale_order_lines")
+}
+
+// ==================== POS ====================
+
+model PosConfig {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  mode       String   @default("shop") // shop | restaurant
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  sessions PosSession[]
+  floors   PosFloor[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("pos_configs")
+}
+
+model PosPaymentMethod {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  type       String   @default("cash") // cash | bank_qr | card
+  isCash     Boolean  @default(false)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  payments PosPayment[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("pos_payment_methods")
+}
+
+model PosFloor {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  configId   String   @db.Uuid
+  name       String
+  sequence   Int      @default(10)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  config PosConfig  @relation(fields: [configId], references: [id], onDelete: Cascade)
+  tables PosTable[]
+
+  @@index([configId])
+  @@map("pos_floors")
+}
+
+model PosTable {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  floorId    String   @db.Uuid
+  name       String
+  seats      Int      @default(4)
+  status     String   @default("available") // available | occupied
+  posX       Int      @default(0)
+  posY       Int      @default(0)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  floor  PosFloor   @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  orders PosOrder[]
+
+  @@index([floorId])
+  @@map("pos_tables")
+}
+
+model PosSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  configId       String    @db.Uuid
+  code           String
+  userId         String    @db.Uuid
+  state          String    @default("open") // opening | open | closed
+  openingCash    Float     @default(0)
+  expectedCash   Float     @default(0)
+  closingCash    Float?
+  cashDifference Float?
+  openingNote    String?
+  closingNote    String?
+  openedAt       DateTime  @default(now())
+  closedAt       DateTime?
+  customFields   Json      @default("{}")
+  isArchived     Boolean   @default(false)
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  config PosConfig  @relation(fields: [configId], references: [id], onDelete: Restrict)
+  orders PosOrder[]
+
+  @@unique([companyId, code])
+  @@index([companyId, configId, state])
+  @@map("pos_sessions")
+}
+
+model PosOrder {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  sessionId      String   @db.Uuid
+  code           String
+  clientOrderRef String?
+  partnerId      String?  @db.Uuid
+  tableId        String?  @db.Uuid
+  state          String   @default("paid") // paid | cancelled
+  amountUntaxed  Float    @default(0)
+  amountTax      Float    @default(0)
+  amountTotal    Float    @default(0)
+  amountPaid     Float    @default(0)
+  amountReturn   Float    @default(0)
+  kitchenStatus  String   @default("none") // none | pending | preparing | ready | served
+  note           String?
+  customFields   Json     @default("{}")
+  isArchived     Boolean  @default(false)
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  session  PosSession     @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  table    PosTable?      @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  lines    PosOrderLine[]
+  payments PosPayment[]
+
+  @@unique([companyId, code])
+  @@unique([companyId, clientOrderRef])
+  @@index([sessionId])
+  @@map("pos_orders")
+}
+
+model PosOrderLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  orderId         String   @db.Uuid
+  productId       String   @db.Uuid
+  name            String
+  quantity        Float    @default(1)
+  unitPrice       Float    @default(0)
+  discountPercent Float    @default(0)
+  taxRate         Float    @default(10)
+  subtotal        Float    @default(0)
+  taxAmount       Float    @default(0)
+  total           Float    @default(0)
+  note            String?
+  createdAt       DateTime @default(now())
+
+  order PosOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("pos_order_lines")
+}
+
+model PosPayment {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  orderId         String   @db.Uuid
+  paymentMethodId String   @db.Uuid
+  amount          Float
+  createdAt       DateTime @default(now())
+
+  order         PosOrder         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentMethod PosPaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("pos_payments")
+}
+
+// ==================== SUBSCRIPTIONS ====================
+
+model SubscriptionPlan {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  name            String
+  billingInterval String   @default("monthly") // monthly | quarterly | yearly
+  autoRenew       Boolean  @default(true)
+  trialDays       Int      @default(0)
+  price           Float    @default(0)
+  description     String?
+  isArchived      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  code            String
+  partnerId       String    @db.Uuid
+  planId          String    @db.Uuid
+  state           String    @default("draft") // draft | active | paused | cancelled | expired
+  autoRenew       Boolean   @default(true)
+  startDate       DateTime  @default(now())
+  nextBillingDate DateTime
+  endDate         DateTime?
+  recurringTotal  Float     @default(0)
+  mrrAmount       Float     @default(0)
+  renewalCount    Int       @default(0)
+  customFields    Json      @default("{}")
+  isArchived      Boolean   @default(false)
+  createdBy       String?   @db.Uuid
+  updatedBy       String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  plan  SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  lines SubscriptionLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state, nextBillingDate])
+  @@map("subscriptions")
+}
+
+model SubscriptionLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  subscriptionId String   @db.Uuid
+  productId      String?  @db.Uuid
+  description    String
+  quantity       Float    @default(1)
+  unitPrice      Float    @default(0)
+  subtotal       Float    @default(0)
+  createdAt      DateTime @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+  @@map("subscription_lines")
+}
+
+// ==================== RENTAL ====================
+
+model RentalOrder {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  partnerId     String    @db.Uuid
+  state         String    @default("draft") // draft | confirmed | picked_up | returned | cancelled
+  depositAmount Float     @default(0)
+  amountTotal   Float     @default(0)
+  lateFeeAmount Float     @default(0)
+  pickedUpAt    DateTime?
+  returnedAt    DateTime?
+  note          String?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lines RentalOrderLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state, isArchived])
+  @@map("rental_orders")
+}
+
+model RentalOrderLine {
+  id               String    @id @default(uuid()) @db.Uuid
+  orderId          String    @db.Uuid
+  productId        String    @db.Uuid
+  description      String
+  quantity         Int       @default(1)
+  startDate        DateTime
+  endDate          DateTime
+  pricingUnit      String    @default("day") // hour | day | week
+  unitPrice        Float     @default(0)
+  lateFeePerDay    Float     @default(0)
+  subtotal         Float     @default(0)
+  lateFeeAmount    Float     @default(0)
+  returnCondition  String?
+  actualReturnDate DateTime?
+  createdAt        DateTime  @default(now())
+
+  order RentalOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId, startDate, endDate])
+  @@map("rental_order_lines")
+}

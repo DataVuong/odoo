@@ -1,0 +1,19 @@
+{
+  "key": "rental",
+  "name": "Rental",
+  "category": "Sales & Revenue",
+  "version": "1.0.0",
+  "icon": "calendar-clock",
+  "summary": "Quản lý đơn cho thuê thiết bị, kiểm tra xung đột lịch khả dụng, giao/thu hồi và tính phí trả trễ.",
+  "depends": ["sales", "products", "contacts"],
+  "routes": [
+    { "label": "Đơn cho thuê", "path": "/rental" },
+    { "label": "Lịch cho thuê", "path": "/rental/schedule" }
+  ],
+  "permissions": [
+    "rental.rental_order.read",
+    "rental.rental_order.create",
+    "rental.rental_order.write"
+  ],
+  "autoInstall": true
+}

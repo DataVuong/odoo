@@ -1,0 +1,19 @@
+{
+  "key": "subscriptions",
+  "name": "Subscriptions",
+  "category": "Sales & Revenue",
+  "version": "1.0.0",
+  "icon": "repeat",
+  "summary": "Quản lý gói đăng ký định kỳ, tự động gia hạn bằng BullMQ và bảng chỉ số MRR/ARR/Churn.",
+  "depends": ["sales", "products", "contacts"],
+  "routes": [
+    { "label": "Gói đăng ký", "path": "/subscriptions" },
+    { "label": "Kế hoạch giá", "path": "/subscriptions/plans" }
+  ],
+  "permissions": [
+    "subscriptions.subscription.read",
+    "subscriptions.subscription.create",
+    "subscriptions.subscription.write"
+  ],
+  "autoInstall": true
+}
