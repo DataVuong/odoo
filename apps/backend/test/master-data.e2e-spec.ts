@@ -103,6 +103,20 @@ describe('Master Data Modules (e2e)', () => {
     await prisma.resPartner.delete({ where: { id: partnerId } });
   });
 
+  it('Products rejects digits and special chars in UoM and Category names', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/products/uoms')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: '123131312' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/products/categories')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'Danh mục 123' })
+      .expect(400);
+  });
+
   it('Products CRUD with variants and UoMs works', async () => {
     const uomRes = await request(app.getHttpServer())
       .get('/api/v1/products/uoms')

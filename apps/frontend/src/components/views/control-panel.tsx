@@ -44,6 +44,7 @@ export interface ControlPanelProps {
   viewMode: ErpViewMode;
   onViewModeChange: (mode: ErpViewMode) => void;
   enabledViews?: ErpViewMode[];
+  extraActions?: React.ReactNode;
 }
 
 const VIEW_META: Record<
@@ -74,6 +75,7 @@ export function ControlPanel({
   viewMode,
   onViewModeChange,
   enabledViews = ['list', 'kanban', 'calendar', 'pivot', 'graph'],
+  extraActions,
 }: ControlPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -253,28 +255,33 @@ export function ControlPanel({
           )}
         </div>
 
-        {/* Right: View Switcher */}
-        {enabledViews.length > 0 && (
-          <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-300 bg-white">
-            {enabledViews.map((mode) => {
-              const Icon = VIEW_META[mode].icon;
-              const active = viewMode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  title={VIEW_META[mode].label}
-                  onClick={() => onViewModeChange(mode)}
-                  className={`flex h-8 w-8 items-center justify-center border-r border-slate-200 last:border-r-0 transition ${
-                    active
-                      ? 'bg-[#714b67] text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                </button>
-              );
-            })}
+        {/* Right: Extra Actions + View Switcher */}
+        {(extraActions || enabledViews.length > 0) && (
+          <div className="flex items-center gap-2">
+            {extraActions}
+            {enabledViews.length > 0 && (
+              <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-300 bg-white">
+                {enabledViews.map((mode) => {
+                  const Icon = VIEW_META[mode].icon;
+                  const active = viewMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      title={VIEW_META[mode].label}
+                      onClick={() => onViewModeChange(mode)}
+                      className={`flex h-8 w-8 items-center justify-center border-r border-slate-200 last:border-r-0 transition ${
+                        active
+                          ? 'bg-[#714b67] text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

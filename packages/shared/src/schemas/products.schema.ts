@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const PRODUCT_NAME_REGEX = /^[\p{L}\p{N}\s"'.()\-/]+$/u;
-const SIMPLE_NAME_REGEX = /^[\p{L}\p{N}\s&\-/]+$/u;
+const SIMPLE_NAME_REGEX = /^[\p{L}\s&\-/]+$/u;
 const SKU_REGEX = /^[A-Za-z0-9_-]+$/;
 const BARCODE_REGEX = /^[A-Za-z0-9]+$/;
 
@@ -13,7 +13,10 @@ export const CreateProductCategorySchema = z.object({
     .string()
     .trim()
     .min(1, 'Tên danh mục không được để trống')
-    .regex(SIMPLE_NAME_REGEX, 'Tên danh mục không được chứa ký tự đặc biệt'),
+    .regex(
+      SIMPLE_NAME_REGEX,
+      'Tên danh mục chỉ được nhập chữ (không chứa số hoặc ký tự đặc biệt)',
+    ),
   parentId: z.string().uuid().optional().nullable(),
 });
 export type CreateProductCategoryInput = z.infer<
@@ -25,7 +28,10 @@ export const CreateUomSchema = z.object({
     .string()
     .trim()
     .min(1, 'Tên đơn vị tính không được để trống')
-    .regex(SIMPLE_NAME_REGEX, 'Tên đơn vị tính không được chứa ký tự đặc biệt'),
+    .regex(
+      SIMPLE_NAME_REGEX,
+      'Tên đơn vị tính chỉ được nhập chữ (không chứa số hoặc ký tự đặc biệt)',
+    ),
   category: z.string().trim().min(1).default('Unit'),
   ratio: z.number().positive().default(1),
   uomType: z.enum(['reference', 'bigger', 'smaller']).default('reference'),

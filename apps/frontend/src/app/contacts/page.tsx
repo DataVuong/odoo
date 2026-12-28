@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { CreatePartnerSchema, type PartnerDto } from '@erp/shared';
-import { Building2, Mail, Phone, User } from 'lucide-react';
+import { Archive, Building2, Mail, Phone, RotateCcw, User } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -278,10 +278,37 @@ export default function ContactsPage() {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         enabledViews={isFormOpen ? [] : ['list', 'kanban']}
+        extraActions={
+          <button
+            type="button"
+            onClick={() => {
+              setSelected(null);
+              setCreating(false);
+              setShowArchived((prev) => !prev);
+            }}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition ${
+              showArchived
+                ? 'border-[#714b67] bg-[#714b67] text-white hover:bg-[#5e3d56]'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {showArchived ? (
+              <>
+                <RotateCcw className="h-3.5 w-3.5" />
+                Đang xem: Lưu trữ
+              </>
+            ) : (
+              <>
+                <Archive className="h-3.5 w-3.5" />
+                Lưu trữ
+              </>
+            )}
+          </button>
+        }
       />
 
       {error && (
-        <div className="mx-4 mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:mx-6">
+        <div className="w-full border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 sm:px-6">
           {error}
         </div>
       )}

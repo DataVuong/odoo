@@ -349,7 +349,7 @@ export default function ProductsPage() {
       />
 
       {error && (
-        <div className="mx-4 mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:mx-6">
+        <div className="w-full border-b border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 sm:px-6">
           {error}
         </div>
       )}
@@ -463,10 +463,14 @@ export default function ProductsPage() {
                 {showAddUom && (
                   <div className="mt-2 flex gap-2">
                     <input
-                      placeholder="Tên ĐVT mới (vd: Cái, Hộp, Kg)"
+                      placeholder="Tên ĐVT mới (vd: Cái, Hộp, Kg — không nhập số)"
                       value={newUomName}
                       onChange={(e) => {
-                        setNewUomName(e.target.value);
+                        const clean = e.target.value.replace(
+                          /[^\p{L}\s&\-/]/gu,
+                          '',
+                        );
+                        setNewUomName(clean);
                         setFieldErrors((prev) => ({ ...prev, newUom: '' }));
                       }}
                       className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
@@ -616,10 +620,14 @@ export default function ProductsPage() {
                 {showAddCat && (
                   <div className="mt-2 flex gap-2">
                     <input
-                      placeholder="Tên danh mục mới"
+                      placeholder="Tên danh mục mới (không nhập số)"
                       value={newCatName}
                       onChange={(e) => {
-                        setNewCatName(e.target.value);
+                        const clean = e.target.value.replace(
+                          /[^\p{L}\s&\-/]/gu,
+                          '',
+                        );
+                        setNewCatName(clean);
                         setFieldErrors((prev) => ({ ...prev, newCat: '' }));
                       }}
                       className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
