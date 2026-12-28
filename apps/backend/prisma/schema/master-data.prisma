@@ -1,0 +1,192 @@
+model ResPartner {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  parentId     String?  @db.Uuid
+  name         String
+  isCompany    Boolean  @default(true)
+  isCustomer   Boolean  @default(true)
+  isVendor     Boolean  @default(false)
+  isEmployee   Boolean  @default(false)
+  taxCode      String?
+  email        String?
+  phone        String?
+  street       String?
+  city         String?
+  country      String   @default("VN")
+  tags         String[] @default([])
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parent    ResPartner?         @relation("PartnerHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ResPartner[]        @relation("PartnerHierarchy")
+  addresses ResPartnerAddress[]
+
+  @@index([companyId, isArchived])
+  @@index([companyId, isCustomer])
+  @@index([companyId, isVendor])
+  @@map("res_partners")
+}
+
+model ResPartnerAddress {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  partnerId String   @db.Uuid
+  type      String   @default("other")
+  label     String
+  street    String
+  city      String?
+  phone     String?
+  createdAt DateTime @default(now())
+
+  partner ResPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId])
+  @@map("res_partner_addresses")
+}
+
+model ProductCategory {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  parentId   String?  @db.Uuid
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  products ProductTemplate[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("product_categories")
+}
+
+model Uom {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  category   String   @default("Unit")
+  ratio      Float    @default(1)
+  uomType    String   @default("reference")
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  products ProductTemplate[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("uoms")
+}
+
+model ProductTemplate {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @db.Uuid
+  name          String
+  productType   String   @default("storable")
+  categoryId    String?  @db.Uuid
+  uomId         String   @db.Uuid
+  listPrice     Float    @default(0)
+  standardCost  Float    @default(0)
+  defaultTaxIds String[] @default([])
+  sku           String?
+  barcode       String?
+  description   String?
+  customFields  Json     @default("{}")
+  isArchived    Boolean  @default(false)
+  createdBy     String?  @db.Uuid
+  updatedBy     String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  category       ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  uom            Uom              @relation(fields: [uomId], references: [id], onDelete: Restrict)
+  variants       ProductVariant[]
+  pricelistItems PricelistItem[]
+
+  @@index([companyId, isArchived])
+  @@index([companyId, productType])
+  @@map("product_templates")
+}
+
+model ProductVariant {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  templateId String   @db.Uuid
+  sku        String?
+  barcode    String?
+  attributes Json     @default("{}")
+  priceExtra Float    @default(0)
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  template ProductTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+  @@index([companyId])
+  @@map("product_variants")
+}
+
+model Pricelist {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  currency   String   @default("VND")
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  items PricelistItem[]
+
+  @@index([companyId])
+  @@map("pricelists")
+}
+
+model PricelistItem {
+  id              String    @id @default(uuid()) @db.Uuid
+  pricelistId     String    @db.Uuid
+  templateId      String?   @db.Uuid
+  minQuantity     Float     @default(1)
+  fixedPrice      Float?
+  discountPercent Float     @default(0)
+  dateStart       DateTime?
+  dateEnd         DateTime?
+
+  pricelist Pricelist        @relation(fields: [pricelistId], references: [id], onDelete: Cascade)
+  template  ProductTemplate? @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([pricelistId])
+  @@map("pricelist_items")
+}
+
+model AccountTax {
+  id         String   @id @default(uuid()) @db.Uuid
+  companyId  String   @db.Uuid
+  name       String
+  rate       Float
+  type       String   @default("sale")
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([companyId, name, type])
+  @@index([companyId])
+  @@map("account_taxes")
+}
+
+model ResCurrency {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique
+  name       String
+  symbol     String
+  rateToBase Float    @default(1)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("res_currencies")
+}

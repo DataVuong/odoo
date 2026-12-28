@@ -1,0 +1,23 @@
+{
+  "key": "settings",
+  "name": "Settings",
+  "category": "Core & Master Data",
+  "version": "1.0.0",
+  "icon": "settings",
+  "summary": "Thiết lập công ty, phân quyền RBAC, thuế VAT, tiền tệ và bộ đếm chứng từ.",
+  "depends": [],
+  "routes": [
+    { "label": "Công ty", "path": "/settings" },
+    { "label": "Thuế & Tiền tệ", "path": "/settings?tab=taxes" },
+    { "label": "Sequence", "path": "/settings?tab=sequences" }
+  ],
+  "permissions": [
+    "settings.res_company.read",
+    "settings.res_company.write",
+    "settings.account_tax.read",
+    "settings.account_tax.create",
+    "settings.ir_sequence.read",
+    "settings.ir_sequence.create"
+  ],
+  "autoInstall": true
+}
