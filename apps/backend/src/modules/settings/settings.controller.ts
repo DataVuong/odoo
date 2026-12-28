@@ -5,11 +5,13 @@ import {
   Get,
   Patch,
   Post,
+  Param,
 } from '@nestjs/common';
 import {
   CreateCurrencySchema,
   CreateSequenceSchema,
   CreateTaxSchema,
+  SetTaxArchivedSchema,
   UpdateCompanySchema,
   type CompanyDto,
   type CurrencyDto,
@@ -61,6 +63,19 @@ export class SettingsController {
       throw new BadRequestException(parsed.error.flatten());
     }
     return this.settingsService.createTax(parsed.data);
+  }
+
+  @Patch('taxes/:id/archive')
+  @RequirePermission('settings.account_tax.write')
+  async setTaxArchived(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<TaxDto> {
+    const parsed = SetTaxArchivedSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.settingsService.setTaxArchived(id, parsed.data.isArchived);
   }
 
   @Get('currencies')

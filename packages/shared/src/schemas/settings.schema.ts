@@ -38,6 +38,9 @@ export const CreateTaxSchema = z.object({
 
 export type CreateTaxInput = z.infer<typeof CreateTaxSchema>;
 
+export const SetTaxArchivedSchema = z.object({ isArchived: z.boolean() });
+export type SetTaxArchivedInput = z.infer<typeof SetTaxArchivedSchema>;
+
 export const CreateCurrencySchema = z.object({
   code: SupportedCurrencySchema,
   name: z.string().trim().min(1, 'Tên tiền tệ không được để trống'),
@@ -63,6 +66,7 @@ export interface TaxDto {
   name: string;
   rate: number;
   type: 'sale' | 'purchase';
+  isArchived: boolean;
 }
 
 export interface CurrencyDto {

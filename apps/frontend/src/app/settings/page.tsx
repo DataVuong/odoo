@@ -1,18 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  CreateCurrencySchema,
   CreateTaxSchema,
-  SUPPORTED_CURRENCIES,
-  SUPPORTED_CURRENCY_CODES,
   UpdateCompanySchema,
   type CompanyDto,
   type CurrencyDto,
   type PartnerDto,
   type RoleDto,
   type SequenceDto,
-  type SupportedCurrencyCode,
   type TaxDto,
 } from '@erp/shared';
 import { RotateCcw } from 'lucide-react';
@@ -22,7 +18,6 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 export default function SettingsPage() {
   const [company, setCompany] = useState<CompanyDto | null>(null);
   const [taxes, setTaxes] = useState<TaxDto[]>([]);
-  const [currencies, setCurrencies] = useState<CurrencyDto[]>([]);
   const [roles, setRoles] = useState<RoleDto[]>([]);
   const [sequences, setSequences] = useState<SequenceDto[]>([]);
   const [archivedContacts, setArchivedContacts] = useState<PartnerDto[]>([]);
@@ -30,8 +25,6 @@ export default function SettingsPage() {
     'company',
   );
   const [companyName, setCompanyName] = useState('');
-  const [companyCurrency, setCompanyCurrency] =
-    useState<SupportedCurrencyCode>('VND');
   const [companyError, setCompanyError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
@@ -45,36 +38,100 @@ export default function SettingsPage() {
     rate: '',
     type: 'sale' as 'sale' | 'purchase',
   });
+  const [taxNameEdited, setTaxNameEdited] = useState(false);
 
-  // Currency form (restricted to VND & USD)
-  const [currForm, setCurrForm] = useState<{
-    code: SupportedCurrencyCode;
-    rateToBase: string;
-  }>({
-    code: 'USD',
-    rateToBase: String(SUPPORTED_CURRENCIES.USD.defaultRate),
+  // New Currency form
+  const [currForm, setCurrForm] = useState({
+    code: '',
+    name: '',
+    symbol: '',
+    rateToBase: '',
   });
+  const [currencyCatalog, setCurrencyCatalog] = useState<
+    Array<{ iso_code: string; name: string; symbol: string }>
+  >([]);
+  const [currencyQuery, setCurrencyQuery] = useState('');
+  const [currencyMenuOpen, setCurrencyMenuOpen] = useState(false);
+  const [currencyCatalogLoading, setCurrencyCatalogLoading] = useState(false);
+  const [selectedCurrencyCode, setSelectedCurrencyCode] = useState<string | null>(null);
+  const [currencyLookupError, setCurrencyLookupError] = useState<string | null>(null);
+  const currencyPickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!currencyPickerRef.current?.contains(event.target as Node)) {
+        setCurrencyMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick);
+  }, []);
+
+  const loadCurrencyCatalog = async () => {
+    if (currencyCatalog.length || currencyCatalogLoading) return;
+    setCurrencyCatalogLoading(true);
+    setCurrencyLookupError(null);
+    try {
+      const response = await fetch('https://api.frankfurter.dev/v2/currencies');
+      if (!response.ok) throw new Error('Không tải được danh sách tiền tệ.');
+      const rows = (await response.json()) as Array<{
+        iso_code: string;
+        name: string;
+        symbol: string;
+        type: string;
+      }>;
+      setCurrencyCatalog(
+        rows
+          .filter((row) => row.type === 'currency')
+          .map(({ iso_code, name, symbol }) => ({
+            iso_code,
+            name: iso_code === 'VND' ? 'Việt Nam đồng' : name,
+            symbol,
+          })),
+      );
+    } catch {
+      setCurrencyLookupError('Không kết nối được API tiền tệ. Thử lại sau.');
+    } finally {
+      setCurrencyCatalogLoading(false);
+    }
+  };
+
+  const selectCurrency = async (currency: {
+    iso_code: string;
+    name: string;
+    symbol: string;
+  }) => {
+    setCurrencyQuery(currency.name);
+    setCurrencyMenuOpen(false);
+    setCurrencyLookupError(null);
+    setSelectedCurrencyCode(null);
+    setCurrForm({ code: currency.iso_code, name: currency.name, symbol: currency.symbol || currency.iso_code, rateToBase: '' });
+    try {
+      const response = await fetch(
+        `https://api.frankfurter.dev/v2/rate/${currency.iso_code.toLowerCase()}/vnd`,
+      );
+      if (!response.ok) throw new Error('Không lấy được tỷ giá VND.');
+      const result = (await response.json()) as { rate: number };
+      setCurrForm((current) => ({ ...current, rateToBase: String(result.rate) }));
+      setSelectedCurrencyCode(currency.iso_code);
+    } catch {
+      setCurrencyLookupError(`API chưa trả tỷ giá VND cho ${currency.iso_code}.`);
+    }
+  };
 
   const loadSettings = useCallback(async () => {
     try {
-      const [comp, taxList, currList, roleList, seqList, archList] =
+      const [comp, taxList, roleList, seqList, archList] =
         await Promise.all([
           apiFetch<CompanyDto>('/settings/company'),
           apiFetch<TaxDto[]>('/settings/taxes'),
-          apiFetch<CurrencyDto[]>('/settings/currencies'),
           apiFetch<RoleDto[]>('/settings/roles'),
           apiFetch<SequenceDto[]>('/settings/sequences'),
           apiFetch<PartnerDto[]>('/contacts?archived=true').catch(() => []),
         ]);
       setCompany(comp);
       setCompanyName(comp.name);
-      setCompanyCurrency(
-        comp.currency === 'USD' ? 'USD' : 'VND',
-      );
       setTaxes(taxList);
-      setCurrencies(
-        currList.filter((c) => c.code === 'VND' || c.code === 'USD'),
-      );
       setRoles(roleList);
       setSequences(seqList);
       setArchivedContacts(archList);
@@ -93,10 +150,7 @@ export default function SettingsPage() {
   const handleSaveCompany = async () => {
     setCompanyError(null);
     setMessage(null);
-    const parsed = UpdateCompanySchema.safeParse({
-      name: companyName.trim(),
-      currency: companyCurrency,
-    });
+    const parsed = UpdateCompanySchema.safeParse({ name: companyName.trim() });
     if (!parsed.success) {
       setCompanyError(
         parsed.error.flatten().fieldErrors.name?.[0] ||
@@ -147,6 +201,7 @@ export default function SettingsPage() {
         body: JSON.stringify(parsed.data),
       });
       setTaxForm({ name: '', rate: '', type: 'sale' });
+      setTaxNameEdited(false);
       setMessage({ type: 'success', text: 'Đã thêm thuế VAT mới.' });
       await loadSettings();
     } catch (err) {
@@ -157,40 +212,41 @@ export default function SettingsPage() {
     }
   };
 
-  const handleCreateCurrency = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMessage(null);
-    const meta = SUPPORTED_CURRENCIES[currForm.code];
-    const parsed = CreateCurrencySchema.safeParse({
-      code: meta.code,
-      name: meta.name,
-      symbol: meta.symbol,
-      rateToBase: Number(currForm.rateToBase),
-    });
-    if (!parsed.success) {
-      const firstErr = Object.values(parsed.error.flatten().fieldErrors)
-        .flat()
-        .find(Boolean);
-      setMessage({
-        type: 'error',
-        text: firstErr || 'Thông tin tiền tệ không hợp lệ.',
-      });
-      return;
-    }
+  const setTaxRate = (rate: string) => {
+    const cleanRate = rate.replace(/[^0-9.]/g, '');
+    setTaxForm((current) => ({
+      ...current,
+      rate: cleanRate,
+      name: taxNameEdited
+        ? current.name
+        : cleanRate
+          ? `VAT ${current.type === 'sale' ? 'Bán ra' : 'Mua vào'} ${cleanRate}%`
+          : '',
+    }));
+  };
+
+  const setTaxType = (type: 'sale' | 'purchase') => {
+    setTaxForm((current) => ({
+      ...current,
+      type,
+      name:
+        !taxNameEdited && current.rate
+          ? `VAT ${type === 'sale' ? 'Bán ra' : 'Mua vào'} ${current.rate}%`
+          : current.name,
+    }));
+  };
+
+  const toggleTaxArchived = async (tax: TaxDto) => {
     try {
-      await apiFetch<CurrencyDto>('/settings/currencies', {
-        method: 'POST',
-        body: JSON.stringify(parsed.data),
-      });
-      setMessage({
-        type: 'success',
-        text: `Đã cập nhật tỷ giá ${meta.code} (${meta.symbol}).`,
+      await apiFetch<TaxDto>(`/settings/taxes/${tax.id}/archive`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isArchived: !tax.isArchived }),
       });
       await loadSettings();
     } catch (err) {
       setMessage({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'Lưu tiền tệ thất bại.',
+        text: err instanceof ApiError ? err.message : 'Không cập nhật được trạng thái thuế.',
       });
     }
   };
@@ -276,29 +332,9 @@ export default function SettingsPage() {
                 <p className="mt-1 text-xs text-rose-600">{companyError}</p>
               )}
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                Tiền tệ mặc định
-              </label>
-              <select
-                value={companyCurrency}
-                onChange={(e) =>
-                  setCompanyCurrency(e.target.value as SupportedCurrencyCode)
-                }
-                className="w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-              >
-                {SUPPORTED_CURRENCY_CODES.map((code) => {
-                  const meta = SUPPORTED_CURRENCIES[code];
-                  return (
-                    <option key={code} value={code}>
-                      {meta.code} — {meta.name} ({meta.symbol})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
             <div className="text-xs text-slate-500">
-              Mã công ty: <strong>{company.code}</strong>
+              Mã công ty: <strong>{company.code}</strong> · Tiền tệ mặc định:{' '}
+              <strong>{company.currency}</strong>
             </div>
             <button
               type="button"
@@ -322,39 +358,32 @@ export default function SettingsPage() {
                 className="mb-4 grid grid-cols-3 gap-2"
               >
                 <input
-                  placeholder="Tên (vd: VAT 10%)"
+                  placeholder="Tên thuế (có thể sửa)"
                   value={taxForm.name}
-                  onChange={(e) =>
-                    setTaxForm({ ...taxForm, name: e.target.value })
-                  }
-                  className="col-span-3 rounded border border-slate-300 px-2.5 py-1.5 text-xs sm:col-span-1"
+                  onChange={(e) => {
+                    setTaxNameEdited(true);
+                    setTaxForm((current) => ({ ...current, name: e.target.value }));
+                  }}
+                  className="col-span-3 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <input
                   type="text"
                   inputMode="decimal"
                   placeholder="Thuế suất %"
                   value={taxForm.rate}
-                  onChange={(e) =>
-                    setTaxForm({
-                      ...taxForm,
-                      rate: e.target.value.replace(/[^0-9.]/g, ''),
-                    })
-                  }
+                  onChange={(e) => setTaxRate(e.target.value)}
                   className="rounded border border-slate-300 px-2.5 py-1.5 text-xs"
                 />
                 <div className="flex gap-1">
                   <select
                     value={taxForm.type}
                     onChange={(e) =>
-                      setTaxForm({
-                        ...taxForm,
-                        type: e.target.value as 'sale' | 'purchase',
-                      })
+                      setTaxType(e.target.value as 'sale' | 'purchase')
                     }
                     className="flex-1 rounded border border-slate-300 px-1.5 py-1.5 text-xs"
                   >
-                    <option value="sale">Bán</option>
-                    <option value="purchase">Mua</option>
+                    <option value="sale">Bán ra</option>
+                    <option value="purchase">Mua vào</option>
                   </select>
                   <button
                     type="submit"
@@ -364,90 +393,101 @@ export default function SettingsPage() {
                   </button>
                 </div>
               </form>
-              <ul className="space-y-2 text-xs">
+              <ul className="max-h-52 space-y-2 overflow-y-auto pr-1 text-xs">
                 {taxes.map((t) => (
                   <li
                     key={t.id}
-                    className="flex justify-between rounded border border-slate-100 px-3 py-2"
+                    className={`flex justify-between rounded border px-3 py-2 ${t.isArchived ? 'border-slate-100 bg-slate-50 text-slate-400' : 'border-slate-100'}`}
                   >
-                    <span>{t.name}</span>
-                    <span className="font-semibold text-[#714b67]">
-                      {t.rate}% ({t.type})
-                    </span>
+                    <div>
+                      <span className="font-medium">{t.name}</span>
+                      <div className="mt-0.5 text-[11px]">
+                        {t.type === 'sale' ? 'Bán ra' : 'Mua vào'} · {t.rate}%{t.isArchived ? ' · Đã tắt' : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void toggleTaxArchived(t)}
+                      className={`self-center rounded border px-2 py-1 text-[11px] font-medium ${t.isArchived ? 'border-emerald-200 text-emerald-700' : 'border-slate-200 text-slate-600'}`}
+                    >
+                      {t.isArchived ? 'Bật lại' : 'Tắt'}
+                    </button>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-3 text-sm font-semibold text-slate-900">
-                Tiền tệ & Tỷ giá (VND / USD)
+            <div className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4">
+              <h2 className="mb-3 text-base font-semibold text-slate-900">
+                Tiền tệ & Tỷ giá
               </h2>
-              <form
-                onSubmit={(e) => void handleCreateCurrency(e)}
-                className="mb-4 flex flex-wrap gap-2"
-              >
-                <select
-                  value={currForm.code}
-                  onChange={(e) => {
-                    const nextCode = e.target.value as SupportedCurrencyCode;
-                    const existing = currencies.find((c) => c.code === nextCode);
-                    setCurrForm({
-                      code: nextCode,
-                      rateToBase: String(
-                        existing?.rateToBase ??
-                          SUPPORTED_CURRENCIES[nextCode].defaultRate,
-                      ),
-                    });
-                  }}
-                  className="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                >
-                  {SUPPORTED_CURRENCY_CODES.map((code) => {
-                    const meta = SUPPORTED_CURRENCIES[code];
-                    return (
-                      <option key={code} value={code}>
-                        {meta.code} — {meta.name} ({meta.symbol})
-                      </option>
-                    );
-                  })}
-                </select>
-                <div className="flex gap-1">
+              <div className="flex flex-1 flex-col justify-evenly gap-3">
+                <div ref={currencyPickerRef} className="relative col-span-2">
                   <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Tỷ giá VND"
-                    value={currForm.rateToBase}
-                    onChange={(e) =>
-                      setCurrForm({
-                        ...currForm,
-                        rateToBase: e.target.value.replace(/[^0-9.]/g, ''),
-                      })
-                    }
-                    className="w-28 rounded border border-slate-300 px-2.5 py-1.5 text-xs"
+                    placeholder="Tên tiền tệ (vd: Euro)"
+                    value={currencyQuery}
+                    onFocus={() => {
+                      setCurrencyMenuOpen(true);
+                      void loadCurrencyCatalog();
+                    }}
+                    onChange={(e) => {
+                      setCurrencyQuery(e.target.value);
+                      setSelectedCurrencyCode(null);
+                      setCurrForm({ code: '', name: '', symbol: '', rateToBase: '' });
+                      setCurrencyMenuOpen(true);
+                    }}
+                    className="w-full rounded border border-slate-300 px-3 py-2 text-sm"
+                    autoComplete="off"
+                    aria-label="Tìm tên tiền tệ"
+                    aria-expanded={currencyMenuOpen}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setCurrencyMenuOpen(false);
+                    }}
                   />
-                  <button
-                    type="submit"
-                    className="rounded bg-[#714b67] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#5e3d56]"
-                  >
-                    Lưu
-                  </button>
+                  {currencyMenuOpen && (
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg">
+                      {currencyCatalogLoading ? (
+                        <p className="px-3 py-2 text-xs text-slate-500">Đang tải danh sách tiền tệ...</p>
+                      ) : currencyCatalog
+                          .filter((currency) => {
+                            const query = currencyQuery.trim().toLowerCase();
+                            return !query || currency.name.toLowerCase().includes(query) || currency.iso_code.toLowerCase().includes(query);
+                          })
+                          .slice(0, 30)
+                          .map((currency) => (
+                            <button
+                              key={currency.iso_code}
+                              type="button"
+                              onClick={() => void selectCurrency(currency)}
+                              className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-slate-50"
+                            >
+                              <span>{currency.name}</span>
+                              <span className="text-slate-500">{currency.iso_code} · {currency.symbol}</span>
+                            </button>
+                          ))}
+                    </div>
+                  )}
                 </div>
-              </form>
-              <ul className="space-y-2 text-xs">
-                {currencies.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex justify-between rounded border border-slate-100 px-3 py-2"
-                  >
-                    <span>
-                      {c.code} — {c.name} ({c.symbol})
-                    </span>
-                    <span className="font-semibold">
-                      {c.rateToBase.toLocaleString('vi-VN')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+                <div>
+                  <input
+                    placeholder="Mã"
+                    value={currForm.code}
+                    readOnly={selectedCurrencyCode !== null}
+                    className="w-full rounded border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500 read-only:cursor-not-allowed"
+                  />
+                </div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Tỷ giá VND"
+                  value={currForm.rateToBase}
+                  readOnly
+                  className="rounded border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500 read-only:cursor-not-allowed"
+                />
+                {currencyLookupError && (
+                  <p className="text-sm text-rose-600">{currencyLookupError}</p>
+                )}
+              </div>
             </div>
           </div>
         )}

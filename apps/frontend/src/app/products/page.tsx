@@ -9,6 +9,7 @@ import {
   type ProductCategoryDto,
   type ProductTemplateDto,
   type ProductType,
+  type TaxDto,
   type UomDto,
 } from '@erp/shared';
 import { Package, Plus } from 'lucide-react';
@@ -37,6 +38,7 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<ProductTemplateDto[]>([]);
   const [uoms, setUoms] = useState<UomDto[]>([]);
   const [categories, setCategories] = useState<ProductCategoryDto[]>([]);
+  const [saleTaxes, setSaleTaxes] = useState<TaxDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
@@ -63,20 +65,23 @@ export default function ProductsPage() {
     listPrice: '',
     standardCost: '',
     description: '',
+    defaultTaxIds: [] as string[],
   });
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [prodList, uomList, catList] = await Promise.all([
+      const [prodList, uomList, catList, taxList] = await Promise.all([
         apiFetch<ProductTemplateDto[]>('/products'),
         apiFetch<UomDto[]>('/products/uoms'),
         apiFetch<ProductCategoryDto[]>('/products/categories'),
+        apiFetch<TaxDto[]>('/settings/taxes'),
       ]);
       setProducts(prodList);
       setUoms(uomList);
       setCategories(catList);
+      setSaleTaxes(taxList.filter((tax) => tax.type === 'sale' && !tax.isArchived));
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : 'Không tải được sản phẩm.',
@@ -120,6 +125,7 @@ export default function ProductsPage() {
       listPrice: '',
       standardCost: '',
       description: '',
+      defaultTaxIds: [],
     });
   };
 
@@ -138,6 +144,7 @@ export default function ProductsPage() {
       listPrice: String(p.listPrice),
       standardCost: String(p.standardCost),
       description: p.description ?? '',
+      defaultTaxIds: p.defaultTaxIds,
     });
   };
 
@@ -224,6 +231,7 @@ export default function ProductsPage() {
       sku: form.sku.trim() || null,
       barcode: form.barcode.trim() || null,
       description: form.description.trim() || null,
+      defaultTaxIds: form.defaultTaxIds,
       listPrice: form.listPrice === '' ? 0 : Number(form.listPrice),
       standardCost: form.standardCost === '' ? 0 : Number(form.standardCost),
     };
@@ -647,6 +655,34 @@ export default function ProductsPage() {
                   </p>
                 )}
               </div>
+              <fieldset className="rounded-md border border-slate-200 p-3">
+                <legend className="px-1 text-xs font-medium text-slate-600">
+                  Thuế bán ra mặc định
+                </legend>
+                {saleTaxes.length ? (
+                  <div className="space-y-1.5">
+                    {saleTaxes.map((tax) => (
+                      <label key={tax.id} className="flex items-center gap-2 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={form.defaultTaxIds.includes(tax.id)}
+                          onChange={(e) =>
+                            setForm((current) => ({
+                              ...current,
+                              defaultTaxIds: e.target.checked
+                                ? [...current.defaultTaxIds, tax.id]
+                                : current.defaultTaxIds.filter((id) => id !== tax.id),
+                            }))
+                          }
+                        />
+                        {tax.name} ({tax.rate}%)
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Chưa có thuế bán ra đang bật.</p>
+                )}
+              </fieldset>
             </div>
           }
           chatter={

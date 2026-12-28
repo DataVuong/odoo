@@ -309,10 +309,31 @@ export class PosService {
         let amountUntaxed = 0;
         let amountTax = 0;
 
+        const productIds = Array.from(new Set(input.lines.map((line) => line.productId)));
+        const products = await tx.productTemplate.findMany({
+          where: { companyId, id: { in: productIds }, isArchived: false },
+          select: { id: true, defaultTaxIds: true },
+        });
+        const taxIds = Array.from(new Set(products.flatMap((product) => product.defaultTaxIds)));
+        const taxes = taxIds.length
+          ? await tx.accountTax.findMany({
+              where: { companyId, id: { in: taxIds }, type: 'sale', isArchived: false },
+              select: { id: true, rate: true },
+            })
+          : [];
+        const rateByTaxId = new Map(taxes.map((tax) => [tax.id, tax.rate]));
+        const rateByProductId = new Map(
+          products.map((product) => [
+            product.id,
+            product.defaultTaxIds.reduce((sum, taxId) => sum + (rateByTaxId.get(taxId) ?? 0), 0),
+          ]),
+        );
+
         const computedLines = input.lines.map((line) => {
+          const taxRate = line.taxRate ?? rateByProductId.get(line.productId) ?? 0;
           const gross = line.quantity * line.unitPrice;
           const subtotal = Math.round(gross * (1 - line.discountPercent / 100));
-          const taxAmount = Math.round((subtotal * line.taxRate) / 100);
+          const taxAmount = Math.round((subtotal * taxRate) / 100);
           const total = subtotal + taxAmount;
           amountUntaxed += subtotal;
           amountTax += taxAmount;
@@ -322,7 +343,7 @@ export class PosService {
             quantity: line.quantity,
             unitPrice: line.unitPrice,
             discountPercent: line.discountPercent,
-            taxRate: line.taxRate,
+            taxRate,
             subtotal,
             taxAmount,
             total,

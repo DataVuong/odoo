@@ -53,7 +53,8 @@ function computeLines(lines: SaleOrderLineInput[]) {
   const computed = lines.map((line) => {
     const gross = line.quantity * line.unitPrice;
     const subtotal = Math.round(gross * (1 - line.discountPercent / 100));
-    const taxAmount = Math.round((subtotal * line.taxRate) / 100);
+    const taxRate = line.taxRate ?? 0;
+    const taxAmount = Math.round((subtotal * taxRate) / 100);
     const total = subtotal + taxAmount;
     amountUntaxed += subtotal;
     amountTax += taxAmount;
@@ -63,7 +64,7 @@ function computeLines(lines: SaleOrderLineInput[]) {
       quantity: line.quantity,
       unitPrice: line.unitPrice,
       discountPercent: line.discountPercent,
-      taxRate: line.taxRate,
+      taxRate,
       subtotal,
       taxAmount,
       total,
@@ -180,9 +181,8 @@ export class SalesService {
     const userId = this.requestContext.getUserId();
 
     const code = await this.sequences.nextCode('sale.order', companyId);
-    const { computed, amountUntaxed, amountTax, amountTotal } = computeLines(
-      input.lines,
-    );
+    const lines = await this.resolveDefaultTaxRates(input.lines, companyId);
+    const { computed, amountUntaxed, amountTax, amountTotal } = computeLines(lines);
 
     const created = await this.prisma.saleOrder.create({
       data: {
@@ -230,7 +230,9 @@ export class SalesService {
       );
     }
 
-    const totals = input.lines ? computeLines(input.lines) : null;
+    const totals = input.lines
+      ? computeLines(await this.resolveDefaultTaxRates(input.lines, companyId))
+      : null;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       if (totals) {
@@ -566,6 +568,42 @@ export class SalesService {
       throw new NotFoundException('Active company context is required');
     }
     return companyId;
+  }
+
+  private async resolveDefaultTaxRates<T extends SaleOrderLineInput>(
+    lines: T[],
+    companyId: string,
+  ): Promise<Array<T & { taxRate: number }>> {
+    const productIds = Array.from(
+      new Set(lines.flatMap((line) => (line.productId ? [line.productId] : []))),
+    );
+    if (productIds.length === 0) {
+      return lines.map((line) => ({ ...line, taxRate: line.taxRate ?? 10 }));
+    }
+
+    const products = await this.prisma.productTemplate.findMany({
+      where: { companyId, id: { in: productIds }, isArchived: false },
+      select: { id: true, defaultTaxIds: true },
+    });
+    const taxIds = Array.from(new Set(products.flatMap((product) => product.defaultTaxIds)));
+    const taxes = taxIds.length
+      ? await this.prisma.accountTax.findMany({
+          where: { companyId, id: { in: taxIds }, type: 'sale', isArchived: false },
+          select: { id: true, rate: true },
+        })
+      : [];
+    const rateByTaxId = new Map(taxes.map((tax) => [tax.id, tax.rate]));
+    const rateByProductId = new Map(
+      products.map((product) => [
+        product.id,
+        product.defaultTaxIds.reduce((sum, taxId) => sum + (rateByTaxId.get(taxId) ?? 0), 0),
+      ]),
+    );
+
+    return lines.map((line) => ({
+      ...line,
+      taxRate: line.taxRate ?? (line.productId ? rateByProductId.get(line.productId) ?? 0 : 10),
+    }));
   }
 
   private toOrderDto(

@@ -73,7 +73,7 @@ export class SettingsService {
   async listTaxes(): Promise<TaxDto[]> {
     const companyId = this.requireCompanyId();
     const taxes = await this.prisma.accountTax.findMany({
-      where: { companyId, isArchived: false },
+      where: { companyId },
       orderBy: { rate: 'asc' },
     });
     return taxes.map((t) => ({
@@ -82,6 +82,7 @@ export class SettingsService {
       name: t.name,
       rate: t.rate,
       type: t.type as TaxDto['type'],
+      isArchived: t.isArchived,
     }));
   }
 
@@ -101,6 +102,27 @@ export class SettingsService {
       name: created.name,
       rate: created.rate,
       type: created.type as TaxDto['type'],
+      isArchived: created.isArchived,
+    };
+  }
+
+  async setTaxArchived(id: string, isArchived: boolean): Promise<TaxDto> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.accountTax.findFirst({
+      where: { id, companyId },
+    });
+    if (!existing) throw new NotFoundException(`Tax ${id} not found`);
+    const updated = await this.prisma.accountTax.update({
+      where: { id },
+      data: { isArchived },
+    });
+    return {
+      id: updated.id,
+      companyId: updated.companyId,
+      name: updated.name,
+      rate: updated.rate,
+      type: updated.type as TaxDto['type'],
+      isArchived: updated.isArchived,
     };
   }
 

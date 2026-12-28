@@ -16,6 +16,7 @@
     "settings.res_company.write",
     "settings.account_tax.read",
     "settings.account_tax.create",
+    "settings.account_tax.write",
     "settings.ir_sequence.read",
     "settings.ir_sequence.create"
   ],

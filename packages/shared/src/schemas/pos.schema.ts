@@ -34,7 +34,7 @@ export const PosOrderLineInputSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().nonnegative(),
   discountPercent: z.number().min(0).max(100).default(0),
-  taxRate: z.number().min(0).max(100).default(10),
+  taxRate: z.number().min(0).max(100).optional(),
   note: z.string().optional().nullable(),
 });
 export type PosOrderLineInput = z.infer<typeof PosOrderLineInputSchema>;

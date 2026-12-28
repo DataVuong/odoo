@@ -22,7 +22,7 @@ export const SaleOrderLineInputSchema = z.object({
   quantity: z.number().positive().default(1),
   unitPrice: z.number().nonnegative().default(0),
   discountPercent: z.number().min(0).max(100).default(0),
-  taxRate: z.number().min(0).max(100).default(10),
+  taxRate: z.number().min(0).max(100).optional(),
 });
 export type SaleOrderLineInput = z.infer<typeof SaleOrderLineInputSchema>;
 
