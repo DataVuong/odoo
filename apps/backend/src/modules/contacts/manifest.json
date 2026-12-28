@@ -1,0 +1,19 @@
+{
+  "key": "contacts",
+  "name": "Contacts",
+  "category": "Core & Master Data",
+  "version": "1.0.0",
+  "icon": "users",
+  "summary": "Quản lý danh bạ khách hàng, nhà cung cấp, nhân viên và địa chỉ giao nhận.",
+  "depends": [],
+  "routes": [
+    { "label": "Danh bạ", "path": "/contacts" }
+  ],
+  "permissions": [
+    "contacts.res_partner.read",
+    "contacts.res_partner.create",
+    "contacts.res_partner.write",
+    "contacts.res_partner.delete"
+  ],
+  "autoInstall": true
+}

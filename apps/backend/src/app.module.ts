@@ -14,6 +14,9 @@ import { ModuleActiveGuard } from './core/rbac/module-active.guard';
 import { PermissionGuard } from './core/rbac/permission.guard';
 import { RedisModule } from './core/redis/redis.module';
 import { SequenceModule } from './core/sequences/sequence.module';
+import { ContactsModule } from './modules/contacts/contacts.module';
+import { ProductsModule } from './modules/products/products.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Module({
   imports: [
@@ -32,6 +35,9 @@ import { SequenceModule } from './core/sequences/sequence.module';
     SequenceModule,
     ChatterModule,
     HealthModule,
+    ContactsModule,
+    ProductsModule,
+    SettingsModule,
   ],
   providers: [
     {

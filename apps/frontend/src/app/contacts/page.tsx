@@ -1,0 +1,428 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { PartnerDto } from '@erp/shared';
+import { Building2, Mail, Phone, User } from 'lucide-react';
+import { ProtectedShell } from '@/components/layout/protected-shell';
+import {
+  ControlPanel,
+  DataListView,
+  FormViewShell,
+  type ErpViewMode,
+} from '@/components/views';
+import { apiFetch, ApiError } from '@/lib/api-client';
+
+export default function ContactsPage() {
+  const [partners, setPartners] = useState<PartnerDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [activeFilters, setActiveFilters] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<ErpViewMode>('list');
+  const [selected, setSelected] = useState<PartnerDto | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [form, setForm] = useState({
+    name: '',
+    isCompany: true,
+    isCustomer: true,
+    isVendor: false,
+    isEmployee: false,
+    taxCode: '',
+    email: '',
+    phone: '',
+    street: '',
+    city: '',
+  });
+
+  const loadPartners = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiFetch<PartnerDto[]>('/contacts');
+      setPartners(data);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Không tải được danh bạ.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPartners();
+  }, [loadPartners]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return partners.filter((p) => {
+      if (activeFilters.includes('customer') && !p.isCustomer) return false;
+      if (activeFilters.includes('vendor') && !p.isVendor) return false;
+      if (activeFilters.includes('employee') && !p.isEmployee) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.email ?? '').toLowerCase().includes(q) ||
+        (p.phone ?? '').toLowerCase().includes(q) ||
+        (p.taxCode ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [partners, search, activeFilters]);
+
+  const openNew = () => {
+    setSelected(null);
+    setCreating(true);
+    setForm({
+      name: '',
+      isCompany: true,
+      isCustomer: true,
+      isVendor: false,
+      isEmployee: false,
+      taxCode: '',
+      email: '',
+      phone: '',
+      street: '',
+      city: '',
+    });
+  };
+
+  const openEdit = (p: PartnerDto) => {
+    setCreating(false);
+    setSelected(p);
+    setForm({
+      name: p.name,
+      isCompany: p.isCompany,
+      isCustomer: p.isCustomer,
+      isVendor: p.isVendor,
+      isEmployee: p.isEmployee,
+      taxCode: p.taxCode ?? '',
+      email: p.email ?? '',
+      phone: p.phone ?? '',
+      street: p.street ?? '',
+      city: p.city ?? '',
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        ...form,
+        taxCode: form.taxCode || null,
+        email: form.email || null,
+        phone: form.phone || null,
+        street: form.street || null,
+        city: form.city || null,
+      };
+      if (selected) {
+        const updated = await apiFetch<PartnerDto>(`/contacts/${selected.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        setSelected(updated);
+      } else {
+        const created = await apiFetch<PartnerDto>('/contacts', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        setCreating(false);
+        setSelected(created);
+      }
+      await loadPartners();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Lưu thất bại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleArchive = async () => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/contacts/${selected.id}`, { method: 'DELETE' });
+      setSelected(null);
+      await loadPartners();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Lưu trữ thất bại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const columns: ColumnDef<PartnerDto, unknown>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Tên đối tác',
+      cell: ({ row }) => (
+        <div className="flex items-center gap-2 font-medium text-slate-900">
+          {row.original.isCompany ? (
+            <Building2 className="h-4 w-4 text-[#714b67]" />
+          ) : (
+            <User className="h-4 w-4 text-slate-500" />
+          )}
+          {row.original.name}
+        </div>
+      ),
+    },
+    { accessorKey: 'email', header: 'Email' },
+    { accessorKey: 'phone', header: 'Điện thoại' },
+    { accessorKey: 'city', header: 'Thành phố' },
+    {
+      id: 'roles',
+      header: 'Phân loại',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap gap-1">
+          {row.original.isCustomer && (
+            <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+              Khách hàng
+            </span>
+          )}
+          {row.original.isVendor && (
+            <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+              Nhà cung cấp
+            </span>
+          )}
+          {row.original.isEmployee && (
+            <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+              Nhân viên
+            </span>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const isFormOpen = creating || selected !== null;
+
+  return (
+    <ProtectedShell>
+      <ControlPanel
+        breadcrumbs={[
+          {
+            label: 'Danh bạ',
+            onClick: () => {
+              setSelected(null);
+              setCreating(false);
+            },
+          },
+          ...(isFormOpen
+            ? [{ label: selected ? selected.name : 'Tạo mới' }]
+            : []),
+        ]}
+        newLabel="Mới"
+        onNew={openNew}
+        searchQuery={search}
+        onSearchChange={setSearch}
+        filters={[
+          { id: 'customer', label: 'Khách hàng' },
+          { id: 'vendor', label: 'Nhà cung cấp' },
+          { id: 'employee', label: 'Nhân viên' },
+        ]}
+        activeFilters={activeFilters}
+        onToggleFilter={(id) =>
+          setActiveFilters((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+          )
+        }
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        enabledViews={['list', 'kanban']}
+      />
+
+      {error && (
+        <div className="mx-4 mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 sm:mx-6">
+          {error}
+        </div>
+      )}
+
+      {isFormOpen ? (
+        <FormViewShell
+          title={selected ? form.name : 'Đối tác mới'}
+          subtitle={form.isCompany ? 'Công ty' : 'Cá nhân'}
+          actions={[
+            {
+              label: saving ? 'Đang lưu...' : 'Lưu',
+              variant: 'primary',
+              disabled: saving || !form.name.trim(),
+              onClick: () => void handleSave(),
+            },
+            ...(selected
+              ? [
+                  {
+                    label: 'Lưu trữ',
+                    variant: 'danger' as const,
+                    disabled: saving,
+                    onClick: () => void handleArchive(),
+                  },
+                ]
+              : []),
+            {
+              label: 'Quay lại',
+              variant: 'secondary',
+              onClick: () => {
+                setSelected(null);
+                setCreating(false);
+              },
+            },
+          ]}
+          leftFields={
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Tên đối tác *
+                </label>
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div className="flex flex-wrap gap-4 pt-1 text-xs">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={form.isCompany}
+                    onChange={(e) =>
+                      setForm({ ...form, isCompany: e.target.checked })
+                    }
+                  />
+                  Là công ty
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={form.isCustomer}
+                    onChange={(e) =>
+                      setForm({ ...form, isCustomer: e.target.checked })
+                    }
+                  />
+                  Khách hàng
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={form.isVendor}
+                    onChange={(e) =>
+                      setForm({ ...form, isVendor: e.target.checked })
+                    }
+                  />
+                  Nhà cung cấp
+                </label>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Mã số thuế
+                </label>
+                <input
+                  value={form.taxCode}
+                  onChange={(e) => setForm({ ...form, taxCode: e.target.value })}
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+          }
+          rightFields={
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Điện thoại
+                </label>
+                <input
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Địa chỉ / Thành phố
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    placeholder="Số nhà, đường"
+                    value={form.street}
+                    onChange={(e) =>
+                      setForm({ ...form, street: e.target.value })
+                    }
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                  <input
+                    placeholder="Thành phố"
+                    value={form.city}
+                    onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          }
+          chatter={
+            selected
+              ? { resModel: 'res.partner', resId: selected.id }
+              : undefined
+          }
+        />
+      ) : loading ? (
+        <div className="p-6 text-sm text-slate-500">Đang tải danh bạ...</div>
+      ) : viewMode === 'kanban' ? (
+        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-6">
+          {filtered.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => openEdit(p)}
+              className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#714b67]"
+            >
+              <div className="flex items-center gap-2 font-semibold text-slate-900">
+                {p.isCompany ? (
+                  <Building2 className="h-4 w-4 text-[#714b67]" />
+                ) : (
+                  <User className="h-4 w-4 text-slate-500" />
+                )}
+                <span className="truncate">{p.name}</span>
+              </div>
+              {p.email && (
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                  <Mail className="h-3.5 w-3.5" />
+                  {p.email}
+                </p>
+              )}
+              {p.phone && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                  <Phone className="h-3.5 w-3.5" />
+                  {p.phone}
+                </p>
+              )}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="p-4 sm:p-6">
+          <DataListView
+            data={filtered}
+            columns={columns}
+            enableCsvExport
+            csvFileName="contacts.csv"
+            onRowClick={openEdit}
+          />
+        </div>
+      )}
+    </ProtectedShell>
+  );
+}

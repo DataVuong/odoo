@@ -1,0 +1,21 @@
+{
+  "key": "products",
+  "name": "Products",
+  "category": "Core & Master Data",
+  "version": "1.0.0",
+  "icon": "package",
+  "summary": "Quản lý sản phẩm, biến thể, danh mục, đơn vị tính và bảng giá.",
+  "depends": [],
+  "routes": [
+    { "label": "Sản phẩm", "path": "/products" },
+    { "label": "Danh mục & ĐVT", "path": "/products/categories" },
+    { "label": "Bảng giá", "path": "/products/pricelists" }
+  ],
+  "permissions": [
+    "products.product_template.read",
+    "products.product_template.create",
+    "products.product_template.write",
+    "products.product_template.delete"
+  ],
+  "autoInstall": true
+}

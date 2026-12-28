@@ -1,0 +1,77 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  CreatePartnerSchema,
+  UpdatePartnerSchema,
+  type PartnerDto,
+} from '@erp/shared';
+import { RequireModule, RequirePermission } from '../../core/rbac/decorators';
+import { ContactsService } from './contacts.service';
+
+@RequireModule('contacts')
+@Controller('contacts')
+export class ContactsController {
+  constructor(private readonly contactsService: ContactsService) {}
+
+  @Get()
+  @RequirePermission('contacts.res_partner.read')
+  async list(
+    @Query('search') search?: string,
+    @Query('isCustomer') isCustomer?: string,
+    @Query('isVendor') isVendor?: string,
+    @Query('isEmployee') isEmployee?: string,
+  ): Promise<PartnerDto[]> {
+    return this.contactsService.list({
+      search,
+      isCustomer: isCustomer !== undefined ? isCustomer === 'true' : undefined,
+      isVendor: isVendor !== undefined ? isVendor === 'true' : undefined,
+      isEmployee: isEmployee !== undefined ? isEmployee === 'true' : undefined,
+    });
+  }
+
+  @Get(':id')
+  @RequirePermission('contacts.res_partner.read')
+  async getById(@Param('id') id: string): Promise<PartnerDto> {
+    return this.contactsService.getById(id);
+  }
+
+  @Post()
+  @RequirePermission('contacts.res_partner.create')
+  async create(@Body() body: unknown): Promise<PartnerDto> {
+    const parsed = CreatePartnerSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.contactsService.create(parsed.data);
+  }
+
+  @Patch(':id')
+  @RequirePermission('contacts.res_partner.write')
+  async update(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<PartnerDto> {
+    const parsed = UpdatePartnerSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.contactsService.update(id, parsed.data);
+  }
+
+  @Delete(':id')
+  @RequirePermission('contacts.res_partner.delete')
+  async archive(
+    @Param('id') id: string,
+  ): Promise<{ id: string; isArchived: boolean }> {
+    return this.contactsService.archive(id);
+  }
+}
