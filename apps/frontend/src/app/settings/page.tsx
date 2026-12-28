@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   CreateTaxSchema,
   UpdateCompanySchema,
@@ -15,7 +16,8 @@ import { RotateCcw } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import { apiFetch, ApiError } from '@/lib/api-client';
 
-export default function SettingsPage() {
+function SettingsPageContent() {
+  const searchParams = useSearchParams();
   const [company, setCompany] = useState<CompanyDto | null>(null);
   const [taxes, setTaxes] = useState<TaxDto[]>([]);
   const [roles, setRoles] = useState<RoleDto[]>([]);
@@ -24,6 +26,7 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<'company' | 'taxes' | 'sequences' | 'archive'>(
     'company',
   );
+
   const [companyName, setCompanyName] = useState('');
   const [companyError, setCompanyError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -31,6 +34,16 @@ export default function SettingsPage() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    setTab(
+      requestedTab === 'taxes' || requestedTab === 'sequences' || requestedTab === 'archive'
+        ? requestedTab
+        : 'company',
+    );
+    setMessage(null);
+  }, [searchParams]);
 
   // New Tax form
   const [taxForm, setTaxForm] = useState({
@@ -271,34 +284,6 @@ export default function SettingsPage() {
         <h1 className="text-lg font-bold text-slate-900">
           Thiết lập Hệ thống (Settings)
         </h1>
-
-        <div className="mt-4 flex flex-wrap gap-2 border-b border-slate-200">
-          {[
-            { id: 'company', label: 'Công ty' },
-            { id: 'taxes', label: 'Thuế VAT & Tiền tệ' },
-            { id: 'sequences', label: 'Phân quyền & Sequence' },
-            {
-              id: 'archive',
-              label: `Lưu trữ danh bạ (${archivedContacts.length})`,
-            },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setTab(t.id as typeof tab);
-                setMessage(null);
-              }}
-              className={`border-b-2 px-4 py-2 text-xs font-semibold ${
-                tab === t.id
-                  ? 'border-[#714b67] text-[#714b67]'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
 
         {message && (
           <div
@@ -576,5 +561,13 @@ export default function SettingsPage() {
         )}
       </div>
     </ProtectedShell>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

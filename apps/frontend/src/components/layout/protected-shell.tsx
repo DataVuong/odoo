@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
@@ -26,7 +26,9 @@ export function ProtectedShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#f3eff6] text-slate-900">
-      <TopNavbar />
+      <Suspense fallback={null}>
+        <TopNavbar />
+      </Suspense>
       <main className="flex-1">{children}</main>
     </div>
   );

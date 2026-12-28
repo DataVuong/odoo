@@ -51,55 +51,56 @@ export function FormViewShell({
   const [activeTab, setActiveTab] = useState(tabs[0]?.id || '');
 
   return (
-    <div className="flex flex-col lg:flex-row">
-      {/* Main Form Area */}
-      <div className="flex-1 min-w-0">
-        {/* Header: Action Buttons + Statusbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            {actions.map((action) => (
-              <button
-                key={action.label}
-                type="button"
-                disabled={action.disabled}
-                onClick={action.onClick}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                  action.variant === 'primary'
-                    ? 'bg-[#714b67] text-white hover:bg-[#5e3d56]'
-                    : action.variant === 'danger'
-                      ? 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
-                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {action.label}
-              </button>
-            ))}
-          </div>
-
-          {statuses.length > 0 && (
-            <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-xs">
-              {statuses.map((st) => {
-                const isActive = st.id === activeStatus;
-                return (
-                  <span
-                    key={st.id}
-                    className={`border-r border-slate-200 px-3 py-1 font-medium last:border-r-0 ${
-                      isActive
-                        ? 'bg-[#714b67] text-white'
-                        : 'bg-slate-50 text-slate-500'
-                    }`}
-                  >
-                    {st.label}
-                  </span>
-                );
-              })}
-            </div>
-          )}
+    <>
+      {/* Full-width action bar aligned with the list control panel */}
+      <div className="flex min-h-[61px] w-full flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
+          {actions.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              disabled={action.disabled}
+              onClick={action.onClick}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                action.variant === 'primary'
+                  ? 'bg-[#714b67] text-white hover:bg-[#5e3d56]'
+                  : action.variant === 'danger'
+                    ? 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
+                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {action.label}
+            </button>
+          ))}
         </div>
 
+        {statuses.length > 0 && (
+          <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-xs">
+            {statuses.map((st) => {
+              const isActive = st.id === activeStatus;
+              return (
+                <span
+                  key={st.id}
+                  className={`border-r border-slate-200 px-3 py-1 font-medium last:border-r-0 ${
+                    isActive
+                      ? 'bg-[#714b67] text-white'
+                      : 'bg-slate-50 text-slate-500'
+                  }`}
+                >
+                  {st.label}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="flex min-h-[calc(100vh-10rem)] flex-col lg:h-[calc(100vh-10rem)] lg:flex-row">
+        {/* Main Form Area */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Form Sheet */}
-        <div className="p-4 sm:p-6">
-          <div className="mx-auto max-w-5xl rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex min-h-0 flex-1">
+          <div className="h-full w-full flex-1 rounded-xl border border-slate-200 bg-white shadow-sm">
             {/* Smart Buttons Bar */}
             {smartButtons.length > 0 && (
               <div className="flex flex-wrap justify-end gap-2 border-b border-slate-100 px-6 py-3">
@@ -166,14 +167,15 @@ export function FormViewShell({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* Right Column: Chatter Panel */}
-      {chatter && (
-        <div className="w-full shrink-0 lg:w-96">
-          <ChatterPanel resModel={chatter.resModel} resId={chatter.resId} />
         </div>
-      )}
-    </div>
+
+        {/* Right Column: Chatter Panel */}
+        {chatter && (
+        <div className="h-full w-full shrink-0 lg:w-96">
+            <ChatterPanel resModel={chatter.resModel} resId={chatter.resId} />
+          </div>
+        )}
+      </div>
+    </>
   );
 }

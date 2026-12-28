@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Bell,
   Building2,
@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth-context';
 
 export function TopNavbar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { user, modules, switchCompany, logout } = useAuth();
   const [companyOpen, setCompanyOpen] = useState(false);
@@ -37,6 +38,28 @@ export function TopNavbar() {
   const activeModule = installedModules.find((m) =>
     m.routes.some((r) => r.path !== '/apps' && pathname.startsWith(r.path)),
   );
+  const moduleRoutes = activeModule?.key === 'settings'
+    ? [
+        { label: 'Công ty', path: '/settings' },
+        { label: 'Thuế & Tiền tệ', path: '/settings?tab=taxes' },
+        { label: 'Phân quyền & Sequence', path: '/settings?tab=sequences' },
+        { label: 'Lưu trữ danh bạ', path: '/settings?tab=archive' },
+      ]
+    : activeModule?.routes ?? [];
+  const isRouteActive = (path: string) => {
+    const [routePath, routeQuery = ''] = path.split('?');
+    if (pathname !== routePath) return false;
+
+    const expected = new URLSearchParams(routeQuery);
+    if ([...expected.entries()].some(([key, value]) => searchParams.get(key) !== value)) {
+      return false;
+    }
+
+    const hasTabSiblings = moduleRoutes.some(
+      (item) => item.path.startsWith(`${routePath}?tab=`),
+    );
+    return Boolean(routeQuery) || !hasTabSiblings || !searchParams.has('tab');
+  };
   const activeCompany = user?.companies.find(
     (c) => c.id === user.activeCompanyId,
   );
@@ -116,12 +139,12 @@ export function TopNavbar() {
               </Link>
             </>
           ) : (
-            activeModule?.routes.map((route) => (
+            moduleRoutes.map((route) => (
               <Link
                 key={route.path}
                 href={route.path}
                 className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
-                  pathname === route.path
+                  isRouteActive(route.path)
                     ? 'bg-white/20 text-white'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'
                 }`}

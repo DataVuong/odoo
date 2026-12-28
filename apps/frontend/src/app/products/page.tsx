@@ -28,11 +28,8 @@ const TYPE_LABELS: Record<ProductType, string> = {
   service: 'Dịch vụ',
 };
 
-function sanitizePriceInput(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, '');
-  if (digits === '') return '';
-  return digits.replace(/^0+(?=\d)/, '');
-}
+const formatVnd = (amount: number) =>
+  `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)} ₫`;
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<ProductTemplateDto[]>([]);
@@ -109,6 +106,21 @@ export default function ProductsPage() {
       );
     });
   }, [products, search, activeFilters]);
+
+  const priceSummary = useMemo(() => {
+    const salePrice = Number(form.listPrice) || 0;
+    const cost = Number(form.standardCost) || 0;
+    const selectedTaxRate = saleTaxes
+      .filter((tax) => form.defaultTaxIds.includes(tax.id))
+      .reduce((total, tax) => total + tax.rate, 0);
+
+    return {
+      afterTax: salePrice * (1 + selectedTaxRate / 100),
+      grossProfit: salePrice - cost,
+      belowCost: form.listPrice !== '' && form.standardCost !== '' && salePrice < cost,
+      selectedTaxRate,
+    };
+  }, [form.listPrice, form.standardCost, form.defaultTaxIds, saleTaxes]);
 
   const openNew = () => {
     setSelected(null);
@@ -508,16 +520,18 @@ export default function ProductsPage() {
                     Giá bán
                   </label>
                   <input
-                    type="text"
+                    type="number"
+                    min={0}
+                    step={1}
                     inputMode="numeric"
                     placeholder="0"
                     value={form.listPrice}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        listPrice: sanitizePriceInput(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === '' || Number(value) >= 0) {
+                        setForm((current) => ({ ...current, listPrice: value }));
+                      }
+                    }}
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
                 </div>
@@ -526,16 +540,18 @@ export default function ProductsPage() {
                     Giá vốn
                   </label>
                   <input
-                    type="text"
+                    type="number"
+                    min={0}
+                    step={1}
                     inputMode="numeric"
                     placeholder="0"
                     value={form.standardCost}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        standardCost: sanitizePriceInput(e.target.value),
-                      })
-                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === '' || Number(value) >= 0) {
+                        setForm((current) => ({ ...current, standardCost: value }));
+                      }
+                    }}
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
                 </div>
@@ -683,6 +699,29 @@ export default function ProductsPage() {
                   <p className="text-xs text-slate-500">Chưa có thuế bán ra đang bật.</p>
                 )}
               </fieldset>
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <p className="mb-2 text-xs font-semibold text-slate-700">Ước tính nhanh</p>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-500">Giá sau thuế</span>
+                    <p className="mt-0.5 font-semibold text-slate-900">{formatVnd(priceSummary.afterTax)}</p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Lãi gộp (giá bán − giá vốn)</span>
+                    <p className={`mt-0.5 font-semibold ${priceSummary.grossProfit < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                      {formatVnd(priceSummary.grossProfit)}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  Giá sau thuế đang tính theo giá bán cộng {priceSummary.selectedTaxRate}% thuế bán ra đã chọn.
+                </p>
+              </div>
+              {priceSummary.belowCost && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Giá bán thấp hơn giá vốn. Bạn vẫn có thể lưu sản phẩm nếu đây là chủ đích.
+                </p>
+              )}
             </div>
           }
           chatter={

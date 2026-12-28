@@ -9,7 +9,8 @@
   "routes": [
     { "label": "Công ty", "path": "/settings" },
     { "label": "Thuế & Tiền tệ", "path": "/settings?tab=taxes" },
-    { "label": "Sequence", "path": "/settings?tab=sequences" }
+    { "label": "Phân quyền & Sequence", "path": "/settings?tab=sequences" },
+    { "label": "Lưu trữ danh bạ", "path": "/settings?tab=archive" }
   ],
   "permissions": [
     "settings.res_company.read",
