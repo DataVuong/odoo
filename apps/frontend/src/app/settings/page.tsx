@@ -472,7 +472,7 @@ export default function SettingsPage() {
                   <input
                     placeholder="Mã"
                     value={currForm.code}
-                    readOnly={selectedCurrencyCode !== null}
+                    readOnly
                     className="w-full rounded border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-500 read-only:cursor-not-allowed"
                   />
                 </div>
