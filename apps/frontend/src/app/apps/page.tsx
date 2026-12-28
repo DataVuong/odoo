@@ -44,8 +44,9 @@ export default function AppsSwitcherPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const q = query.trim().toLowerCase();
+
   const installedModules = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return modules
       .filter((m) => m.state === 'installed' && m.key !== 'base')
       .filter(
@@ -55,9 +56,26 @@ export default function AppsSwitcherPage() {
           m.key.toLowerCase().includes(q) ||
           m.category.toLowerCase().includes(q),
       );
-  }, [modules, query]);
+  }, [modules, q]);
 
-  const hasAppsModule = installedModules.some((m) => m.key === 'apps');
+  const hasAppsModule = modules.some(
+    (m) => m.state === 'installed' && m.key === 'apps',
+  );
+  const showStoreTile =
+    !hasAppsModule &&
+    (!q ||
+      'cửa hàng ứng dụng'.includes(q) ||
+      'cua hang ung dung'.includes(q) ||
+      'cài / gỡ module'.includes(q) ||
+      'store'.includes(q));
+  const showShowcaseTile =
+    !q ||
+    'view components'.includes(q) ||
+    'list / kanban / form / pivot'.includes(q);
+  const totalVisible =
+    installedModules.length +
+    (showStoreTile ? 1 : 0) +
+    (showShowcaseTile ? 1 : 0);
 
   return (
     <ProtectedShell>
@@ -110,7 +128,7 @@ export default function AppsSwitcherPage() {
             );
           })}
 
-          {!hasAppsModule && (
+          {showStoreTile && (
             <Link
               href="/apps/store"
               className="group flex flex-col items-center gap-2.5 rounded-2xl p-4 transition hover:bg-white hover:shadow-xs"
@@ -127,27 +145,29 @@ export default function AppsSwitcherPage() {
             </Link>
           )}
 
-          <Link
-            href="/apps/showcase"
-            className="group flex flex-col items-center gap-2.5 rounded-2xl p-4 transition hover:bg-white hover:shadow-xs"
-          >
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-200/80 text-slate-700 transition group-hover:scale-105">
-              <LayoutGrid className="h-8 w-8" />
-            </div>
-            <div className="text-center">
-              <div className="text-sm font-semibold text-slate-800">
-                View Components
+          {showShowcaseTile && (
+            <Link
+              href="/apps/showcase"
+              className="group flex flex-col items-center gap-2.5 rounded-2xl p-4 transition hover:bg-white hover:shadow-xs"
+            >
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-200/80 text-slate-700 transition group-hover:scale-105">
+                <LayoutGrid className="h-8 w-8" />
               </div>
-              <div className="text-[11px] text-slate-500">
-                List / Kanban / Form / Pivot
+              <div className="text-center">
+                <div className="text-sm font-semibold text-slate-800">
+                  View Components
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  List / Kanban / Form / Pivot
+                </div>
               </div>
-            </div>
-          </Link>
+            </Link>
+          )}
         </div>
 
-        {installedModules.length === 0 && (
+        {totalVisible === 0 && (
           <div className="mt-10 rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-            Không tìm thấy ứng dụng đã cài nào khớp với &ldquo;{query}&rdquo;.
+            Không tìm thấy ứng dụng nào khớp với &ldquo;{query}&rdquo;.
           </div>
         )}
       </div>

@@ -22,7 +22,16 @@ export function TopNavbar() {
   const { user, modules, switchCompany, logout } = useAuth();
   const [companyOpen, setCompanyOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [activitiesOpen, setActivitiesOpen] = useState(false);
+  const [discussOpen, setDiscussOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+
+  const closeAllMenus = () => {
+    setCompanyOpen(false);
+    setUserOpen(false);
+    setActivitiesOpen(false);
+    setDiscussOpen(false);
+  };
 
   const installedModules = modules.filter((m) => m.state === 'installed');
   const activeModule = installedModules.find((m) =>
@@ -125,20 +134,64 @@ export function TopNavbar() {
       </div>
 
       <div className="flex items-center gap-1">
-        <Link
-          href="/apps/showcase"
-          title="Activities & Chatter"
-          className="relative flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/15"
-        >
-          <Bell className="h-4 w-4" />
-        </Link>
-        <Link
-          href="/apps/showcase"
-          title="Thảo luận"
-          className="flex h-8 w-8 items-center justify-center rounded hover:bg-white/15"
-        >
-          <MessageSquare className="h-4 w-4" />
-        </Link>
+        {/* Activities Bell Popover */}
+        <div className="relative">
+          <button
+            type="button"
+            title="Hoạt động (Activities)"
+            onClick={() => {
+              const next = !activitiesOpen;
+              closeAllMenus();
+              setActivitiesOpen(next);
+            }}
+            className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              activitiesOpen ? 'bg-white/20' : 'hover:bg-white/15'
+            }`}
+          >
+            <Bell className="h-4 w-4" />
+          </button>
+
+          {activitiesOpen && (
+            <div className="absolute right-0 mt-1 w-72 rounded-lg border border-slate-200 bg-white text-slate-800 shadow-lg">
+              <div className="border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-900">
+                Hoạt động cần làm (Activities)
+              </div>
+              <div className="px-3.5 py-6 text-center text-xs text-slate-500">
+                Không có hoạt động quá hạn hoặc đến hạn hôm nay.
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Discuss / Inbox Popover */}
+        <div className="relative">
+          <button
+            type="button"
+            title="Thảo luận (Discuss)"
+            onClick={() => {
+              const next = !discussOpen;
+              closeAllMenus();
+              setDiscussOpen(next);
+            }}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              discussOpen ? 'bg-white/20' : 'hover:bg-white/15'
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+          </button>
+
+          {discussOpen && (
+            <div className="absolute right-0 mt-1 w-72 rounded-lg border border-slate-200 bg-white text-slate-800 shadow-lg">
+              <div className="border-b border-slate-100 px-3.5 py-2.5 text-xs font-semibold text-slate-900">
+                Thảo luận & Hộp thư đến
+              </div>
+              <div className="px-3.5 py-6 text-center text-xs text-slate-500">
+                Chưa có tin nhắn mới. Các thông báo từ Chatter và kênh chat sẽ
+                hiển thị tại đây.
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Company Switcher */}
         <div className="relative">
@@ -146,8 +199,9 @@ export function TopNavbar() {
             type="button"
             disabled={switching}
             onClick={() => {
-              setCompanyOpen((v) => !v);
-              setUserOpen(false);
+              const next = !companyOpen;
+              closeAllMenus();
+              setCompanyOpen(next);
             }}
             className="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium hover:bg-white/15"
           >
@@ -191,8 +245,9 @@ export function TopNavbar() {
           <button
             type="button"
             onClick={() => {
-              setUserOpen((v) => !v);
-              setCompanyOpen(false);
+              const next = !userOpen;
+              closeAllMenus();
+              setUserOpen(next);
             }}
             className="flex h-8 items-center gap-1.5 rounded px-2 text-xs font-medium hover:bg-white/15"
           >
