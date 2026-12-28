@@ -10,7 +10,9 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  CreateProductCategorySchema,
   CreateProductTemplateSchema,
+  CreateUomSchema,
   UpdateProductTemplateSchema,
   type PricelistDto,
   type ProductCategoryDto,
@@ -31,10 +33,30 @@ export class ProductsController {
     return this.productsService.listCategories();
   }
 
+  @Post('categories')
+  @RequirePermission('products.product_template.create')
+  async createCategory(@Body() body: unknown): Promise<ProductCategoryDto> {
+    const parsed = CreateProductCategorySchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.productsService.createCategory(parsed.data);
+  }
+
   @Get('uoms')
   @RequirePermission('products.product_template.read')
   async listUoms(): Promise<UomDto[]> {
     return this.productsService.listUoms();
+  }
+
+  @Post('uoms')
+  @RequirePermission('products.product_template.create')
+  async createUom(@Body() body: unknown): Promise<UomDto> {
+    const parsed = CreateUomSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.productsService.createUom(parsed.data);
   }
 
   @Get('pricelists')

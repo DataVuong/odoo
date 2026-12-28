@@ -23,12 +23,13 @@ export class ContactsService {
     isCustomer?: boolean;
     isVendor?: boolean;
     isEmployee?: boolean;
+    archived?: boolean;
   }): Promise<PartnerDto[]> {
     const companyId = this.requireCompanyId();
     const rows = await this.prisma.resPartner.findMany({
       where: {
         companyId,
-        isArchived: false,
+        isArchived: filters.archived ?? false,
         ...(filters.isCustomer !== undefined
           ? { isCustomer: filters.isCustomer }
           : {}),
@@ -202,6 +203,23 @@ export class ContactsService {
     });
 
     return { id, isArchived: true };
+  }
+
+  async restore(id: string): Promise<{ id: string; isArchived: boolean }> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.resPartner.findFirst({
+      where: { id, companyId, isArchived: true },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Archived Partner ${id} not found`);
+    }
+
+    await this.prisma.resPartner.update({
+      where: { id },
+      data: { isArchived: false },
+    });
+
+    return { id, isArchived: false };
   }
 
   private requireCompanyId(): string {

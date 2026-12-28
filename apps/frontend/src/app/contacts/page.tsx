@@ -38,11 +38,15 @@ export default function ContactsPage() {
     city: '',
   });
 
+  const [showArchived, setShowArchived] = useState(false);
+
   const loadPartners = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<PartnerDto[]>('/contacts');
+      const data = await apiFetch<PartnerDto[]>(
+        `/contacts${showArchived ? '?archived=true' : ''}`,
+      );
       setPartners(data);
     } catch (err) {
       setError(
@@ -51,7 +55,7 @@ export default function ContactsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     void loadPartners();
@@ -174,6 +178,20 @@ export default function ContactsPage() {
     }
   };
 
+  const handleRestore = async (id: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/contacts/${id}/restore`, { method: 'POST' });
+      setSelected(null);
+      await loadPartners();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Khôi phục thất bại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const columns: ColumnDef<PartnerDto, unknown>[] = [
     {
       accessorKey: 'name',
@@ -242,16 +260,24 @@ export default function ContactsPage() {
           { id: 'customer', label: 'Khách hàng' },
           { id: 'vendor', label: 'Nhà cung cấp' },
           { id: 'employee', label: 'Nhân viên' },
+          { id: 'archived', label: 'Đã lưu trữ' },
         ]}
-        activeFilters={activeFilters}
-        onToggleFilter={(id) =>
+        activeFilters={[
+          ...activeFilters,
+          ...(showArchived ? ['archived'] : []),
+        ]}
+        onToggleFilter={(id) => {
+          if (id === 'archived') {
+            setShowArchived((prev) => !prev);
+            return;
+          }
           setActiveFilters((prev) =>
             prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-          )
-        }
+          );
+        }}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        enabledViews={['list', 'kanban']}
+        enabledViews={isFormOpen ? [] : ['list', 'kanban']}
       />
 
       {error && (
@@ -273,12 +299,19 @@ export default function ContactsPage() {
             },
             ...(selected
               ? [
-                  {
-                    label: 'Lưu trữ',
-                    variant: 'danger' as const,
-                    disabled: saving,
-                    onClick: () => void handleArchive(),
-                  },
+                  selected.isArchived
+                    ? {
+                        label: 'Khôi phục',
+                        variant: 'primary' as const,
+                        disabled: saving,
+                        onClick: () => void handleRestore(selected.id),
+                      }
+                    : {
+                        label: 'Lưu trữ',
+                        variant: 'danger' as const,
+                        disabled: saving,
+                        onClick: () => void handleArchive(),
+                      },
                 ]
               : []),
             {

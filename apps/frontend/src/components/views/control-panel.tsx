@@ -254,27 +254,29 @@ export function ControlPanel({
         </div>
 
         {/* Right: View Switcher */}
-        <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-300 bg-white">
-          {enabledViews.map((mode) => {
-            const Icon = VIEW_META[mode].icon;
-            const active = viewMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                title={VIEW_META[mode].label}
-                onClick={() => onViewModeChange(mode)}
-                className={`flex h-8 w-8 items-center justify-center border-r border-slate-200 last:border-r-0 transition ${
-                  active
-                    ? 'bg-[#714b67] text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-              </button>
-            );
-          })}
-        </div>
+        {enabledViews.length > 0 && (
+          <div className="inline-flex items-center overflow-hidden rounded-md border border-slate-300 bg-white">
+            {enabledViews.map((mode) => {
+              const Icon = VIEW_META[mode].icon;
+              const active = viewMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  title={VIEW_META[mode].label}
+                  onClick={() => onViewModeChange(mode)}
+                  className={`flex h-8 w-8 items-center justify-center border-r border-slate-200 last:border-r-0 transition ${
+                    active
+                      ? 'bg-[#714b67] text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

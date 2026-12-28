@@ -16,7 +16,7 @@ export interface CalendarViewProps {
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-const MAX_VISIBLE_EVENTS = 3;
+const MAX_VISIBLE_EVENTS = 2;
 
 function toLocalDateKey(date: Date): string {
   const y = date.getFullYear();
@@ -149,7 +149,14 @@ export function CalendarView({ events, onEventClick }: CalendarViewProps) {
           return (
             <div
               key={key}
-              className={`flex flex-col overflow-hidden border-b border-r border-[#714b67]/10 p-2 text-xs last:border-r-0 ${
+              onClick={() =>
+                setExpandedDay({
+                  key,
+                  label: cell.date.toLocaleDateString('vi-VN'),
+                  items: dayEvents,
+                })
+              }
+              className={`flex cursor-pointer flex-col overflow-hidden border-b border-r border-[#714b67]/10 p-2 text-xs transition hover:bg-[#714b67]/[0.04] last:border-r-0 ${
                 !cell.inMonth
                   ? 'bg-[#f1ecf4]/80 text-slate-400'
                   : isToday
@@ -179,7 +186,10 @@ export function CalendarView({ events, onEventClick }: CalendarViewProps) {
                   <button
                     key={ev.id}
                     type="button"
-                    onClick={() => onEventClick?.(ev)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEventClick?.(ev);
+                    }}
                     className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition hover:opacity-85 ${
                       ev.colorClass || 'bg-[#714b67]/12 text-[#714b67]'
                     }`}
@@ -190,16 +200,17 @@ export function CalendarView({ events, onEventClick }: CalendarViewProps) {
                 {hiddenCount > 0 && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setExpandedDay({
                         key,
                         label: cell.date.toLocaleDateString('vi-VN'),
                         items: dayEvents,
-                      })
-                    }
+                      });
+                    }}
                     className="block w-full rounded px-1.5 py-0.5 text-left text-[11px] font-semibold text-[#714b67] hover:bg-[#714b67]/10"
                   >
-                    +{hiddenCount} sự kiện khác
+                    +{hiddenCount} more
                   </button>
                 )}
               </div>
@@ -231,21 +242,27 @@ export function CalendarView({ events, onEventClick }: CalendarViewProps) {
               </button>
             </div>
             <div className="max-h-72 space-y-1.5 overflow-y-auto">
-              {expandedDay.items.map((ev) => (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => {
-                    onEventClick?.(ev);
-                    setExpandedDay(null);
-                  }}
-                  className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
-                    ev.colorClass || 'bg-[#714b67]/12 text-[#714b67]'
-                  }`}
-                >
-                  {ev.title}
-                </button>
-              ))}
+              {expandedDay.items.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  Không có sự kiện nào trong ngày này.
+                </p>
+              ) : (
+                expandedDay.items.map((ev) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => {
+                      onEventClick?.(ev);
+                      setExpandedDay(null);
+                    }}
+                    className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+                      ev.colorClass || 'bg-[#714b67]/12 text-[#714b67]'
+                    }`}
+                  >
+                    {ev.title}
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>

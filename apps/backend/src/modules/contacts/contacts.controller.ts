@@ -29,12 +29,14 @@ export class ContactsController {
     @Query('isCustomer') isCustomer?: string,
     @Query('isVendor') isVendor?: string,
     @Query('isEmployee') isEmployee?: string,
+    @Query('archived') archived?: string,
   ): Promise<PartnerDto[]> {
     return this.contactsService.list({
       search,
       isCustomer: isCustomer !== undefined ? isCustomer === 'true' : undefined,
       isVendor: isVendor !== undefined ? isVendor === 'true' : undefined,
       isEmployee: isEmployee !== undefined ? isEmployee === 'true' : undefined,
+      archived: archived === 'true',
     });
   }
 
@@ -73,5 +75,13 @@ export class ContactsController {
     @Param('id') id: string,
   ): Promise<{ id: string; isArchived: boolean }> {
     return this.contactsService.archive(id);
+  }
+
+  @Post(':id/restore')
+  @RequirePermission('contacts.res_partner.write')
+  async restore(
+    @Param('id') id: string,
+  ): Promise<{ id: string; isArchived: boolean }> {
+    return this.contactsService.restore(id);
   }
 }

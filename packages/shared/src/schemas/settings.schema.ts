@@ -1,26 +1,38 @@
 import { z } from 'zod';
 
+const COMPANY_NAME_REGEX = /^[\p{L}\p{N}\s]+$/u;
+
 export const UpdateCompanySchema = z.object({
-  name: z.string().min(1).optional(),
-  currency: z.string().min(3).max(10).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Tên công ty không được để trống')
+    .regex(COMPANY_NAME_REGEX, 'Tên công ty không được chứa ký tự đặc biệt')
+    .optional(),
+  currency: z.string().trim().min(3).max(10).optional(),
   logoUrl: z.string().url().optional().nullable(),
 });
 
 export type UpdateCompanyInput = z.infer<typeof UpdateCompanySchema>;
 
 export const CreateTaxSchema = z.object({
-  name: z.string().min(1),
-  rate: z.number().min(0).max(100),
+  name: z.string().trim().min(1, 'Tên thuế không được để trống'),
+  rate: z.number().min(0, 'Thuế suất từ 0–100%').max(100, 'Thuế suất từ 0–100%'),
   type: z.enum(['sale', 'purchase']).default('sale'),
 });
 
 export type CreateTaxInput = z.infer<typeof CreateTaxSchema>;
 
 export const CreateCurrencySchema = z.object({
-  code: z.string().min(3).max(10),
-  name: z.string().min(1),
-  symbol: z.string().min(1),
-  rateToBase: z.number().positive(),
+  code: z
+    .string()
+    .trim()
+    .min(3, 'Mã tiền tệ gồm 3–10 ký tự')
+    .max(10, 'Mã tiền tệ gồm 3–10 ký tự')
+    .regex(/^[A-Za-z]+$/, 'Mã tiền tệ chỉ gồm chữ cái (vd: VND, USD, EUR)'),
+  name: z.string().trim().min(1, 'Tên tiền tệ không được để trống'),
+  symbol: z.string().trim().min(1, 'Ký hiệu không được để trống'),
+  rateToBase: z.number().positive('Tỷ giá phải lớn hơn 0'),
 });
 
 export type CreateCurrencyInput = z.infer<typeof CreateCurrencySchema>;

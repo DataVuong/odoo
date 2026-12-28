@@ -2,13 +2,16 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import type {
-  ProductCategoryDto,
-  ProductTemplateDto,
-  ProductType,
-  UomDto,
+import {
+  CreateProductCategorySchema,
+  CreateProductTemplateSchema,
+  CreateUomSchema,
+  type ProductCategoryDto,
+  type ProductTemplateDto,
+  type ProductType,
+  type UomDto,
 } from '@erp/shared';
-import { Package } from 'lucide-react';
+import { Package, Plus } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -24,6 +27,12 @@ const TYPE_LABELS: Record<ProductType, string> = {
   service: 'Dịch vụ',
 };
 
+function sanitizePriceInput(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (digits === '') return '';
+  return digits.replace(/^0+(?=\d)/, '');
+}
+
 export default function ProductsPage() {
   const [products, setProducts] = useState<ProductTemplateDto[]>([]);
   const [uoms, setUoms] = useState<UomDto[]>([]);
@@ -36,6 +45,13 @@ export default function ProductsPage() {
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Quick-add UoM and Category states
+  const [showAddUom, setShowAddUom] = useState(false);
+  const [newUomName, setNewUomName] = useState('');
+  const [showAddCat, setShowAddCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
 
   const [form, setForm] = useState({
     name: '',
@@ -44,8 +60,8 @@ export default function ProductsPage() {
     categoryId: '',
     sku: '',
     barcode: '',
-    listPrice: 0,
-    standardCost: 0,
+    listPrice: '',
+    standardCost: '',
     description: '',
   });
 
@@ -92,6 +108,8 @@ export default function ProductsPage() {
   const openNew = () => {
     setSelected(null);
     setCreating(true);
+    setFieldErrors({});
+    setError(null);
     setForm({
       name: '',
       productType: 'storable',
@@ -99,8 +117,8 @@ export default function ProductsPage() {
       categoryId: categories[0]?.id ?? '',
       sku: '',
       barcode: '',
-      listPrice: 0,
-      standardCost: 0,
+      listPrice: '',
+      standardCost: '',
       description: '',
     });
   };
@@ -108,6 +126,8 @@ export default function ProductsPage() {
   const openEdit = (p: ProductTemplateDto) => {
     setCreating(false);
     setSelected(p);
+    setFieldErrors({});
+    setError(null);
     setForm({
       name: p.name,
       productType: p.productType,
@@ -115,35 +135,127 @@ export default function ProductsPage() {
       categoryId: p.categoryId ?? '',
       sku: p.sku ?? '',
       barcode: p.barcode ?? '',
-      listPrice: p.listPrice,
-      standardCost: p.standardCost,
+      listPrice: String(p.listPrice),
+      standardCost: String(p.standardCost),
       description: p.description ?? '',
     });
   };
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleCreateUom = async () => {
     setError(null);
+    const parsed = CreateUomSchema.safeParse({ name: newUomName });
+    if (!parsed.success) {
+      const msg = parsed.error.flatten().fieldErrors.name?.[0];
+      setFieldErrors((prev) => ({
+        ...prev,
+        newUom: msg || 'Tên đơn vị tính không hợp lệ',
+      }));
+      return;
+    }
     try {
-      const payload = {
-        ...form,
-        categoryId: form.categoryId || null,
-        sku: form.sku || null,
-        barcode: form.barcode || null,
-        description: form.description || null,
-        listPrice: Number(form.listPrice),
-        standardCost: Number(form.standardCost),
-      };
+      const created = await apiFetch<UomDto>('/products/uoms', {
+        method: 'POST',
+        body: JSON.stringify(parsed.data),
+      });
+      setUoms((prev) =>
+        prev.some((u) => u.id === created.id) ? prev : [...prev, created],
+      );
+      setForm((prev) => ({ ...prev, uomId: created.id }));
+      setNewUomName('');
+      setShowAddUom(false);
+      setFieldErrors((prev) => ({ ...prev, uomId: '', newUom: '' }));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Không thêm được đơn vị tính.',
+      );
+    }
+  };
+
+  const handleCreateCategory = async () => {
+    setError(null);
+    const parsed = CreateProductCategorySchema.safeParse({ name: newCatName });
+    if (!parsed.success) {
+      const msg = parsed.error.flatten().fieldErrors.name?.[0];
+      setFieldErrors((prev) => ({
+        ...prev,
+        newCat: msg || 'Tên danh mục không hợp lệ',
+      }));
+      return;
+    }
+    try {
+      const created = await apiFetch<ProductCategoryDto>(
+        '/products/categories',
+        {
+          method: 'POST',
+          body: JSON.stringify(parsed.data),
+        },
+      );
+      setCategories((prev) =>
+        prev.some((c) => c.id === created.id) ? prev : [...prev, created],
+      );
+      setForm((prev) => ({ ...prev, categoryId: created.id }));
+      setNewCatName('');
+      setShowAddCat(false);
+      setFieldErrors((prev) => ({ ...prev, categoryId: '', newCat: '' }));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : 'Không thêm được danh mục.',
+      );
+    }
+  };
+
+  const handleSave = async () => {
+    setError(null);
+    setFieldErrors({});
+
+    const nextErrors: Record<string, string> = {};
+    if (!form.uomId) {
+      nextErrors.uomId = 'Vui lòng chọn hoặc thêm Đơn vị tính trước khi lưu';
+    }
+    if (!form.categoryId) {
+      nextErrors.categoryId = 'Vui lòng chọn hoặc thêm Danh mục trước khi lưu';
+    }
+
+    const payload = {
+      name: form.name.trim(),
+      productType: form.productType,
+      uomId: form.uomId,
+      categoryId: form.categoryId || null,
+      sku: form.sku.trim() || null,
+      barcode: form.barcode.trim() || null,
+      description: form.description.trim() || null,
+      listPrice: form.listPrice === '' ? 0 : Number(form.listPrice),
+      standardCost: form.standardCost === '' ? 0 : Number(form.standardCost),
+    };
+
+    const parsed = CreateProductTemplateSchema.safeParse(payload);
+    if (!parsed.success) {
+      const flat = parsed.error.flatten().fieldErrors;
+      for (const [k, msgs] of Object.entries(flat)) {
+        if (msgs && msgs.length > 0 && !nextErrors[k]) {
+          nextErrors[k] = msgs[0];
+        }
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0 || !parsed.success) {
+      setFieldErrors(nextErrors);
+      setError('Vui lòng kiểm tra lại các trường thông tin sản phẩm.');
+      return;
+    }
+
+    setSaving(true);
+    try {
       if (selected) {
         const updated = await apiFetch<ProductTemplateDto>(
           `/products/${selected.id}`,
-          { method: 'PATCH', body: JSON.stringify(payload) },
+          { method: 'PATCH', body: JSON.stringify(parsed.data) },
         );
         setSelected(updated);
       } else {
         const created = await apiFetch<ProductTemplateDto>('/products', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(parsed.data),
         });
         setCreating(false);
         setSelected(created);
@@ -233,7 +345,7 @@ export default function ProductsPage() {
         }
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        enabledViews={['list', 'kanban']}
+        enabledViews={isFormOpen ? [] : ['list', 'kanban']}
       />
 
       {error && (
@@ -250,7 +362,7 @@ export default function ProductsPage() {
             {
               label: saving ? 'Đang lưu...' : 'Lưu',
               variant: 'primary',
-              disabled: saving || !form.name.trim() || !form.uomId,
+              disabled: saving,
               onClick: () => void handleSave(),
             },
             ...(selected
@@ -280,9 +392,19 @@ export default function ProductsPage() {
                 </label>
                 <input
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setForm({ ...form, name: e.target.value });
+                    setFieldErrors((prev) => ({ ...prev, name: '' }));
+                  }}
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.name ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 />
+                {fieldErrors.name && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.name}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
@@ -304,20 +426,65 @@ export default function ProductsPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Đơn vị tính *
-                </label>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-medium text-slate-600">
+                    Đơn vị tính *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddUom((v) => !v)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#714b67] hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Thêm ĐVT
+                  </button>
+                </div>
                 <select
                   value={form.uomId}
-                  onChange={(e) => setForm({ ...form, uomId: e.target.value })}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setForm({ ...form, uomId: e.target.value });
+                    setFieldErrors((prev) => ({ ...prev, uomId: '' }));
+                  }}
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.uomId ? 'border-rose-400' : 'border-slate-300'
+                  }`}
                 >
+                  <option value="">-- Chọn đơn vị tính --</option>
                   {uoms.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
                     </option>
                   ))}
                 </select>
+                {fieldErrors.uomId && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.uomId}
+                  </p>
+                )}
+                {showAddUom && (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      placeholder="Tên ĐVT mới (vd: Cái, Hộp, Kg)"
+                      value={newUomName}
+                      onChange={(e) => {
+                        setNewUomName(e.target.value);
+                        setFieldErrors((prev) => ({ ...prev, newUom: '' }));
+                      }}
+                      className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateUom()}
+                      className="rounded-md bg-[#714b67] px-3 py-1 text-xs font-semibold text-white hover:bg-[#5e3d56]"
+                    >
+                      Thêm
+                    </button>
+                  </div>
+                )}
+                {fieldErrors.newUom && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.newUom}
+                  </p>
+                )}
               </div>
             </div>
           }
@@ -329,10 +496,15 @@ export default function ProductsPage() {
                     Giá bán
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
                     value={form.listPrice}
                     onChange={(e) =>
-                      setForm({ ...form, listPrice: Number(e.target.value) })
+                      setForm({
+                        ...form,
+                        listPrice: sanitizePriceInput(e.target.value),
+                      })
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
@@ -342,10 +514,15 @@ export default function ProductsPage() {
                     Giá vốn
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="0"
                     value={form.standardCost}
                     onChange={(e) =>
-                      setForm({ ...form, standardCost: Number(e.target.value) })
+                      setForm({
+                        ...form,
+                        standardCost: sanitizePriceInput(e.target.value),
+                      })
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
@@ -358,9 +535,21 @@ export default function ProductsPage() {
                   </label>
                   <input
                     value={form.sku}
-                    onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/[^A-Za-z0-9_-]/g, '');
+                      setForm({ ...form, sku: clean });
+                      setFieldErrors((prev) => ({ ...prev, sku: '' }));
+                    }}
+                    placeholder="VD: HW-LAP-01"
+                    className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                      fieldErrors.sku ? 'border-rose-400' : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.sku && (
+                    <p className="mt-1 text-xs text-rose-600">
+                      {fieldErrors.sku}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
@@ -368,31 +557,87 @@ export default function ProductsPage() {
                   </label>
                   <input
                     value={form.barcode}
-                    onChange={(e) =>
-                      setForm({ ...form, barcode: e.target.value })
-                    }
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/[^A-Za-z0-9]/g, '');
+                      setForm({ ...form, barcode: clean });
+                      setFieldErrors((prev) => ({ ...prev, barcode: '' }));
+                    }}
+                    placeholder="VD: 8934567890123"
+                    className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                      fieldErrors.barcode
+                        ? 'border-rose-400'
+                        : 'border-slate-300'
+                    }`}
                   />
+                  {fieldErrors.barcode && (
+                    <p className="mt-1 text-xs text-rose-600">
+                      {fieldErrors.barcode}
+                    </p>
+                  )}
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Danh mục
-                </label>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-medium text-slate-600">
+                    Danh mục *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCat((v) => !v)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#714b67] hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Thêm danh mục
+                  </button>
+                </div>
                 <select
                   value={form.categoryId}
-                  onChange={(e) =>
-                    setForm({ ...form, categoryId: e.target.value })
-                  }
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setForm({ ...form, categoryId: e.target.value });
+                    setFieldErrors((prev) => ({ ...prev, categoryId: '' }));
+                  }}
+                  className={`w-full rounded-md border px-3 py-1.5 text-sm ${
+                    fieldErrors.categoryId
+                      ? 'border-rose-400'
+                      : 'border-slate-300'
+                  }`}
                 >
-                  <option value="">-- Không chọn --</option>
+                  <option value="">-- Chọn danh mục --</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
                 </select>
+                {fieldErrors.categoryId && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.categoryId}
+                  </p>
+                )}
+                {showAddCat && (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      placeholder="Tên danh mục mới"
+                      value={newCatName}
+                      onChange={(e) => {
+                        setNewCatName(e.target.value);
+                        setFieldErrors((prev) => ({ ...prev, newCat: '' }));
+                      }}
+                      className="flex-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateCategory()}
+                      className="rounded-md bg-[#714b67] px-3 py-1 text-xs font-semibold text-white hover:bg-[#5e3d56]"
+                    >
+                      Thêm
+                    </button>
+                  </div>
+                )}
+                {fieldErrors.newCat && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {fieldErrors.newCat}
+                  </p>
+                )}
               </div>
             </div>
           }

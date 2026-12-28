@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type {
+  CreateProductCategoryInput,
   CreateProductTemplateInput,
+  CreateUomInput,
   PricelistDto,
   ProductCategoryDto,
   ProductTemplateDto,
@@ -215,6 +217,27 @@ export class ProductsService {
     }));
   }
 
+  async createCategory(
+    input: CreateProductCategoryInput,
+  ): Promise<ProductCategoryDto> {
+    const companyId = this.requireCompanyId();
+    const row = await this.prisma.productCategory.upsert({
+      where: { companyId_name: { companyId, name: input.name } },
+      update: { isArchived: false, parentId: input.parentId ?? null },
+      create: {
+        companyId,
+        name: input.name,
+        parentId: input.parentId ?? null,
+      },
+    });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      parentId: row.parentId,
+    };
+  }
+
   async listUoms(): Promise<UomDto[]> {
     const companyId = this.requireCompanyId();
     const rows = await this.prisma.uom.findMany({
@@ -229,6 +252,34 @@ export class ProductsService {
       ratio: u.ratio,
       uomType: u.uomType as UomDto['uomType'],
     }));
+  }
+
+  async createUom(input: CreateUomInput): Promise<UomDto> {
+    const companyId = this.requireCompanyId();
+    const row = await this.prisma.uom.upsert({
+      where: { companyId_name: { companyId, name: input.name } },
+      update: {
+        isArchived: false,
+        category: input.category,
+        ratio: input.ratio,
+        uomType: input.uomType,
+      },
+      create: {
+        companyId,
+        name: input.name,
+        category: input.category,
+        ratio: input.ratio,
+        uomType: input.uomType,
+      },
+    });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      category: row.category,
+      ratio: row.ratio,
+      uomType: row.uomType as UomDto['uomType'],
+    };
   }
 
   async listPricelists(): Promise<PricelistDto[]> {
