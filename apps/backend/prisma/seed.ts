@@ -518,11 +518,15 @@ async function main(): Promise<void> {
     const prodMaint = allProducts.find((p) => p.sku === 'SRV-MNT-14') ?? allProducts[0];
 
     // 1) CRM Opportunities
-    const existingLeads = await prisma.crmLead.count({
-      where: { companyId: company.id },
+    const sampleLeadExists = await prisma.crmLead.findFirst({
+      where: {
+        companyId: company.id,
+        name: 'Triển khai 10 Laptop & Màn hình văn phòng mới',
+      },
+      select: { id: true },
     });
     let wonLeadId: string | null = null;
-    if (existingLeads === 0 && allStages.length >= 4) {
+    if (!sampleLeadExists && allStages.length >= 4) {
       const stageNew = allStages[0];
       const stageQual = allStages[1];
       const stageProp = allStages[2];
