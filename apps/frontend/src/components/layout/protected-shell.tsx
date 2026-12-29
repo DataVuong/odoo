@@ -29,7 +29,9 @@ export function ProtectedShell({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <TopNavbar />
       </Suspense>
-      <main className="flex-1">{children}</main>
+      <main key={user.activeCompanyId} className="flex-1">
+        {children}
+      </main>
     </div>
   );
 }

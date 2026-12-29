@@ -182,26 +182,28 @@ async function main(): Promise<void> {
     },
   ];
 
-  for (const seq of defaultSequences) {
-    await prisma.irSequence.upsert({
-      where: {
-        companyId_code: {
-          companyId: company.id,
-          code: seq.code,
+  for (const targetCompanyId of [company.id, secondaryCompany.id]) {
+    for (const seq of defaultSequences) {
+      await prisma.irSequence.upsert({
+        where: {
+          companyId_code: {
+            companyId: targetCompanyId,
+            code: seq.code,
+          },
         },
-      },
-      update: {},
-      create: {
-        companyId: company.id,
-        code: seq.code,
-        name: seq.name,
-        prefix: seq.prefix,
-        padding: seq.padding,
-      },
-    });
+        update: {},
+        create: {
+          companyId: targetCompanyId,
+          code: seq.code,
+          name: seq.name,
+          prefix: seq.prefix,
+          padding: seq.padding,
+        },
+      });
+    }
   }
 
-  // Seed Vietnam VAT taxes
+  // Seed Vietnam VAT taxes for both companies
   const vatRates = [
     { name: 'VAT 0%', rate: 0, type: 'sale' },
     { name: 'VAT 5%', rate: 5, type: 'sale' },
@@ -209,23 +211,25 @@ async function main(): Promise<void> {
     { name: 'VAT 10%', rate: 10, type: 'sale' },
     { name: 'VAT Mua vào 10%', rate: 10, type: 'purchase' },
   ];
-  for (const tax of vatRates) {
-    await prisma.accountTax.upsert({
-      where: {
-        companyId_name_type: {
-          companyId: company.id,
+  for (const targetCompanyId of [company.id, secondaryCompany.id]) {
+    for (const tax of vatRates) {
+      await prisma.accountTax.upsert({
+        where: {
+          companyId_name_type: {
+            companyId: targetCompanyId,
+            name: tax.name,
+            type: tax.type,
+          },
+        },
+        update: {},
+        create: {
+          companyId: targetCompanyId,
           name: tax.name,
+          rate: tax.rate,
           type: tax.type,
         },
-      },
-      update: {},
-      create: {
-        companyId: company.id,
-        name: tax.name,
-        rate: tax.rate,
-        type: tax.type,
-      },
-    });
+      });
+    }
   }
 
   // Seed Currencies (VND, USD)
@@ -295,6 +299,28 @@ async function main(): Promise<void> {
     where: { companyId_name: { companyId: company.id, name: 'Dịch vụ Triển khai' } },
     update: {},
     create: { companyId: company.id, name: 'Dịch vụ Triển khai' },
+  });
+
+  // Seed default UoMs & Categories for secondary company (Chi nhánh ERP Hồ Chí Minh)
+  await prisma.uom.upsert({
+    where: { companyId_name: { companyId: secondaryCompany.id, name: 'Cái' } },
+    update: {},
+    create: { companyId: secondaryCompany.id, name: 'Cái', category: 'Unit', ratio: 1, uomType: 'reference' },
+  });
+  await prisma.uom.upsert({
+    where: { companyId_name: { companyId: secondaryCompany.id, name: 'Giờ' } },
+    update: {},
+    create: { companyId: secondaryCompany.id, name: 'Giờ', category: 'Working Time', ratio: 1, uomType: 'reference' },
+  });
+  await prisma.productCategory.upsert({
+    where: { companyId_name: { companyId: secondaryCompany.id, name: 'Thiết bị & Phần cứng' } },
+    update: {},
+    create: { companyId: secondaryCompany.id, name: 'Thiết bị & Phần cứng' },
+  });
+  await prisma.productCategory.upsert({
+    where: { companyId_name: { companyId: secondaryCompany.id, name: 'Dịch vụ Triển khai' } },
+    update: {},
+    create: { companyId: secondaryCompany.id, name: 'Dịch vụ Triển khai' },
   });
 
   const existingProducts = await prisma.productTemplate.count({
