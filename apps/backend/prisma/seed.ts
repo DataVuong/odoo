@@ -470,6 +470,617 @@ async function main(): Promise<void> {
     });
   }
 
+  // ---- Phase 2 Sample Transactional Data (Idempotent) ----
+  const allPartners = await prisma.resPartner.findMany({
+    where: { companyId: company.id, isCustomer: true, isArchived: false },
+    orderBy: { createdAt: 'asc' },
+  });
+  const allProducts = await prisma.productTemplate.findMany({
+    where: { companyId: company.id, isArchived: false },
+    orderBy: { createdAt: 'asc' },
+  });
+  const allStages = await prisma.crmStage.findMany({
+    where: { companyId: company.id },
+    orderBy: { sequence: 'asc' },
+  });
+  const firstTeam = await prisma.crmTeam.findFirst({
+    where: { companyId: company.id },
+  });
+  const net15Term = await prisma.paymentTerm.findFirst({
+    where: { companyId: company.id, name: 'Net 15' },
+  });
+  const shopPos = await prisma.posConfig.findFirst({
+    where: { companyId: company.id, mode: 'shop' },
+  });
+  const cashMethod = await prisma.posPaymentMethod.findFirst({
+    where: { companyId: company.id, isCash: true },
+  });
+  const qrMethod = await prisma.posPaymentMethod.findFirst({
+    where: { companyId: company.id, type: 'bank_qr' },
+  });
+  const table1 = await prisma.posTable.findFirst({
+    where: { companyId: company.id, name: 'Bàn 01' },
+  });
+  const allPlans = await prisma.subscriptionPlan.findMany({
+    where: { companyId: company.id },
+    orderBy: { price: 'asc' },
+  });
+
+  if (allPartners.length > 0 && allProducts.length > 0) {
+    const p1 = allPartners[0];
+    const p2 = allPartners[1] ?? p1;
+    const p3 = allPartners[2] ?? p1;
+
+    const prodLaptop = allProducts.find((p) => p.sku === 'HW-LAP-01') ?? allProducts[0];
+    const prodMonitor = allProducts.find((p) => p.sku === 'HW-MON-02') ?? allProducts[0];
+    const prodPrinter = allProducts.find((p) => p.sku === 'POS-PRT-03') ?? allProducts[0];
+    const prodErpSrv = allProducts.find((p) => p.sku === 'SRV-CON-12') ?? allProducts[0];
+    const prodMaint = allProducts.find((p) => p.sku === 'SRV-MNT-14') ?? allProducts[0];
+
+    // 1) CRM Opportunities
+    const existingLeads = await prisma.crmLead.count({
+      where: { companyId: company.id },
+    });
+    let wonLeadId: string | null = null;
+    if (existingLeads === 0 && allStages.length >= 4) {
+      const stageNew = allStages[0];
+      const stageQual = allStages[1];
+      const stageProp = allStages[2];
+      const stageWon = allStages[3];
+
+      await prisma.crmLead.create({
+        data: {
+          companyId: company.id,
+          name: 'Triển khai 10 Laptop & Màn hình văn phòng mới',
+          type: 'opportunity',
+          state: 'active',
+          stageId: stageNew.id,
+          teamId: firstTeam?.id ?? null,
+          assigneeId: adminUser.id,
+          partnerId: p1.id,
+          contactName: 'Nguyễn Minh Tuấn',
+          email: 'tuan.nm@saoviet.vn',
+          phone: '0903111222',
+          expectedRevenue: 280000000,
+          probability: 20,
+          priority: 2,
+          description: 'Khách cần báo giá combo Laptop + Màn hình 4K cho team kỹ thuật.',
+          createdBy: adminUser.id,
+        },
+      });
+      await prisma.crmLead.create({
+        data: {
+          companyId: company.id,
+          name: 'Nâng cấp hệ thống POS cho 5 cửa hàng Phương Nam',
+          type: 'opportunity',
+          state: 'active',
+          stageId: stageQual.id,
+          teamId: firstTeam?.id ?? null,
+          assigneeId: adminUser.id,
+          partnerId: p3.id,
+          contactName: 'Lê Thu Hà',
+          email: 'ha.lt@phuongnam.vn',
+          phone: '0908222333',
+          expectedRevenue: 95000000,
+          probability: 40,
+          priority: 3,
+          description: 'Cần máy in hóa đơn nhiệt + máy quét mã vạch 2D + gói cài đặt.',
+          createdBy: adminUser.id,
+        },
+      });
+      const propLead = await prisma.crmLead.create({
+        data: {
+          companyId: company.id,
+          name: 'Hợp đồng Tư vấn & Triển khai ERP Đông Á',
+          type: 'opportunity',
+          state: 'active',
+          stageId: stageProp.id,
+          teamId: firstTeam?.id ?? null,
+          assigneeId: adminUser.id,
+          partnerId: p2.id,
+          contactName: 'Phạm Quốc Bảo',
+          email: 'bao.pq@donga.vn',
+          phone: '0912333444',
+          expectedRevenue: 150000000,
+          probability: 70,
+          priority: 2,
+          description: 'Đã gửi đề xuất kỹ thuật, chờ giám đốc duyệt ngân sách.',
+          createdBy: adminUser.id,
+        },
+      });
+      const wonLead = await prisma.crmLead.create({
+        data: {
+          companyId: company.id,
+          name: 'Cung cấp thiết bị IT Quý hiện tại — Sao Việt',
+          type: 'opportunity',
+          state: 'won',
+          stageId: stageWon.id,
+          teamId: firstTeam?.id ?? null,
+          assigneeId: adminUser.id,
+          partnerId: p1.id,
+          contactName: 'Nguyễn Minh Tuấn',
+          email: 'tuan.nm@saoviet.vn',
+          phone: '0903111222',
+          expectedRevenue: 62800000,
+          probability: 100,
+          priority: 3,
+          description: 'Đã chốt đơn và chuyển sang Sales Order.',
+          createdBy: adminUser.id,
+        },
+      });
+      wonLeadId = wonLead.id;
+      void propLead;
+    }
+
+    // 2) Sales Orders
+    const existingSaleOrders = await prisma.saleOrder.count({
+      where: { companyId: company.id },
+    });
+    if (existingSaleOrders === 0) {
+      const now = new Date();
+      const nextWeek = new Date(now.getTime() + 7 * 86400000);
+
+      // SO 1: Confirmed Sale Order
+      const line1Sub = 2 * prodLaptop.listPrice;
+      const line1Tax = line1Sub * 0.1;
+      const line2Sub = 2 * prodMonitor.listPrice;
+      const line2Tax = line2Sub * 0.1;
+      await prisma.saleOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'SO/2026/0001',
+          partnerId: p1.id,
+          opportunityId: wonLeadId,
+          paymentTermId: net15Term?.id ?? null,
+          state: 'sale',
+          orderDate: now,
+          validityDate: nextWeek,
+          amountUntaxed: line1Sub + line2Sub,
+          amountTax: line1Tax + line2Tax,
+          amountTotal: line1Sub + line2Sub + line1Tax + line2Tax,
+          signedBy: 'Nguyễn Minh Tuấn',
+          signedAt: now,
+          note: 'Giao hàng tận nơi tại trụ sở khách hàng.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodLaptop.id,
+                description: prodLaptop.name,
+                quantity: 2,
+                unitPrice: prodLaptop.listPrice,
+                discountPercent: 0,
+                taxRate: 10,
+                subtotal: line1Sub,
+                taxAmount: line1Tax,
+                total: line1Sub + line1Tax,
+              },
+              {
+                productId: prodMonitor.id,
+                description: prodMonitor.name,
+                quantity: 2,
+                unitPrice: prodMonitor.listPrice,
+                discountPercent: 0,
+                taxRate: 10,
+                subtotal: line2Sub,
+                taxAmount: line2Tax,
+                total: line2Sub + line2Tax,
+              },
+            ],
+          },
+        },
+      });
+
+      // SO 2: Sent Quotation (ready for Portal signing)
+      const qSub = 5 * prodPrinter.listPrice + 10 * prodErpSrv.listPrice;
+      const qTax = qSub * 0.1;
+      await prisma.saleOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'SO/2026/0002',
+          partnerId: p3.id,
+          paymentTermId: net15Term?.id ?? null,
+          state: 'sent',
+          orderDate: now,
+          validityDate: nextWeek,
+          amountUntaxed: qSub,
+          amountTax: qTax,
+          amountTotal: qSub + qTax,
+          note: 'Báo giá thiết bị POS & công cài đặt, chờ khách ký online trên Portal.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodPrinter.id,
+                description: prodPrinter.name,
+                quantity: 5,
+                unitPrice: prodPrinter.listPrice,
+                discountPercent: 0,
+                taxRate: 10,
+                subtotal: 5 * prodPrinter.listPrice,
+                taxAmount: 5 * prodPrinter.listPrice * 0.1,
+                total: 5 * prodPrinter.listPrice * 1.1,
+              },
+              {
+                productId: prodErpSrv.id,
+                description: prodErpSrv.name,
+                quantity: 10,
+                unitPrice: prodErpSrv.listPrice,
+                discountPercent: 0,
+                taxRate: 10,
+                subtotal: 10 * prodErpSrv.listPrice,
+                taxAmount: 10 * prodErpSrv.listPrice * 0.1,
+                total: 10 * prodErpSrv.listPrice * 1.1,
+              },
+            ],
+          },
+        },
+      });
+
+      // SO 3: Draft Quotation
+      const dSub = 1 * prodMaint.listPrice;
+      const dTax = dSub * 0.1;
+      await prisma.saleOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'SO/2026/0003',
+          partnerId: p2.id,
+          state: 'draft',
+          orderDate: now,
+          amountUntaxed: dSub,
+          amountTax: dTax,
+          amountTotal: dSub + dTax,
+          note: 'Bản nháp gia hạn bảo trì.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodMaint.id,
+                description: prodMaint.name,
+                quantity: 1,
+                unitPrice: prodMaint.listPrice,
+                discountPercent: 0,
+                taxRate: 10,
+                subtotal: dSub,
+                taxAmount: dTax,
+                total: dSub + dTax,
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    // 3) POS Sessions & Orders
+    const existingPosSessions = await prisma.posSession.count({
+      where: { companyId: company.id },
+    });
+    if (existingPosSessions === 0 && shopPos && cashMethod && qrMethod) {
+      const yesterday = new Date(Date.now() - 86400000);
+      const o1Total = prodPrinter.listPrice * 1.1;
+      const closedSession = await prisma.posSession.create({
+        data: {
+          companyId: company.id,
+          configId: shopPos.id,
+          code: 'POS/SESSION/0001',
+          userId: adminUser.id,
+          state: 'closed',
+          openingCash: 2000000,
+          expectedCash: 2000000 + o1Total,
+          closingCash: 2000000 + o1Total,
+          cashDifference: 0,
+          openingNote: 'Ca sáng Cửa hàng Bán lẻ 01',
+          closingNote: 'Đối soát tiền mặt khớp 100%',
+          openedAt: yesterday,
+          closedAt: new Date(yesterday.getTime() + 8 * 3600000),
+          createdBy: adminUser.id,
+        },
+      });
+
+      await prisma.posOrder.create({
+        data: {
+          companyId: company.id,
+          sessionId: closedSession.id,
+          code: 'POS/2026/0001',
+          partnerId: p1.id,
+          state: 'paid',
+          amountUntaxed: prodPrinter.listPrice,
+          amountTax: prodPrinter.listPrice * 0.1,
+          amountTotal: o1Total,
+          amountPaid: o1Total,
+          amountReturn: 0,
+          kitchenStatus: 'none',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodPrinter.id,
+                name: prodPrinter.name,
+                quantity: 1,
+                unitPrice: prodPrinter.listPrice,
+                taxRate: 10,
+                subtotal: prodPrinter.listPrice,
+                taxAmount: prodPrinter.listPrice * 0.1,
+                total: o1Total,
+              },
+            ],
+          },
+          payments: {
+            create: [
+              {
+                companyId: company.id,
+                paymentMethodId: cashMethod.id,
+                amount: o1Total,
+              },
+            ],
+          },
+        },
+      });
+
+      // Active Restaurant Session with a live Kitchen Order
+      if (table1) {
+        const restSession = await prisma.posSession.create({
+          data: {
+            companyId: company.id,
+            configId: restaurantPos.id,
+            code: 'POS/SESSION/0002',
+            userId: adminUser.id,
+            state: 'open',
+            openingCash: 1500000,
+            expectedCash: 1500000,
+            openingNote: 'Ca hiện tại Nhà hàng POS 01',
+            createdBy: adminUser.id,
+          },
+        });
+        const o2Sub = 2 * prodErpSrv.listPrice;
+        const o2Total = o2Sub * 1.1;
+        await prisma.posOrder.create({
+          data: {
+            companyId: company.id,
+            sessionId: restSession.id,
+            code: 'POS/2026/0002',
+            partnerId: p2.id,
+            tableId: table1.id,
+            state: 'paid',
+            amountUntaxed: o2Sub,
+            amountTax: o2Sub * 0.1,
+            amountTotal: o2Total,
+            amountPaid: o2Total,
+            amountReturn: 0,
+            kitchenStatus: 'preparing',
+            note: 'Ít cay, phục vụ nhanh',
+            createdBy: adminUser.id,
+            lines: {
+              create: [
+                {
+                  productId: prodErpSrv.id,
+                  name: prodErpSrv.name,
+                  quantity: 2,
+                  unitPrice: prodErpSrv.listPrice,
+                  taxRate: 10,
+                  subtotal: o2Sub,
+                  taxAmount: o2Sub * 0.1,
+                  total: o2Total,
+                  note: 'Ưu tiên bàn 01',
+                },
+              ],
+            },
+            payments: {
+              create: [
+                {
+                  companyId: company.id,
+                  paymentMethodId: qrMethod.id,
+                  amount: o2Total,
+                },
+              ],
+            },
+          },
+        });
+      }
+    }
+
+    // 4) Subscriptions
+    const existingSubs = await prisma.subscription.count({
+      where: { companyId: company.id },
+    });
+    if (existingSubs === 0 && allPlans.length >= 3) {
+      const planMonthly = allPlans[0];
+      const planQuarterly = allPlans[1];
+      const planYearly = allPlans[2];
+      const now = new Date();
+      const nextMonth = new Date(now.getTime() + 30 * 86400000);
+      const nextQuarter = new Date(now.getTime() + 90 * 86400000);
+
+      await prisma.subscription.create({
+        data: {
+          companyId: company.id,
+          code: 'SUB/2026/0001',
+          partnerId: p1.id,
+          planId: planMonthly.id,
+          state: 'active',
+          autoRenew: true,
+          startDate: now,
+          nextBillingDate: nextMonth,
+          recurringTotal: planMonthly.price,
+          mrrAmount: planMonthly.price,
+          renewalCount: 3,
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodMaint.id,
+                description: planMonthly.name,
+                quantity: 1,
+                unitPrice: planMonthly.price,
+                subtotal: planMonthly.price,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.subscription.create({
+        data: {
+          companyId: company.id,
+          code: 'SUB/2026/0002',
+          partnerId: p2.id,
+          planId: planQuarterly.id,
+          state: 'active',
+          autoRenew: true,
+          startDate: now,
+          nextBillingDate: nextQuarter,
+          recurringTotal: planQuarterly.price,
+          mrrAmount: Math.round(planQuarterly.price / 3),
+          renewalCount: 1,
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodMaint.id,
+                description: planQuarterly.name,
+                quantity: 1,
+                unitPrice: planQuarterly.price,
+                subtotal: planQuarterly.price,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.subscription.create({
+        data: {
+          companyId: company.id,
+          code: 'SUB/2026/0003',
+          partnerId: p3.id,
+          planId: planYearly.id,
+          state: 'paused',
+          autoRenew: false,
+          startDate: now,
+          nextBillingDate: nextQuarter,
+          recurringTotal: planYearly.price,
+          mrrAmount: Math.round(planYearly.price / 12),
+          renewalCount: 0,
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodMaint.id,
+                description: planYearly.name,
+                quantity: 1,
+                unitPrice: planYearly.price,
+                subtotal: planYearly.price,
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    // 5) Rental Orders
+    const existingRentals = await prisma.rentalOrder.count({
+      where: { companyId: company.id },
+    });
+    if (existingRentals === 0) {
+      const today = new Date();
+      const dayMinus2 = new Date(today.getTime() - 2 * 86400000);
+      const dayPlus1 = new Date(today.getTime() + 1 * 86400000);
+      const dayPlus3 = new Date(today.getTime() + 3 * 86400000);
+      const dayPlus5 = new Date(today.getTime() + 5 * 86400000);
+
+      await prisma.rentalOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'RNT/2026/0001',
+          partnerId: p1.id,
+          state: 'picked_up',
+          depositAmount: 5000000,
+          amountTotal: 1500000,
+          lateFeeAmount: 0,
+          pickedUpAt: dayMinus2,
+          note: 'Đã bàn giao đủ sạc và túi chống sốc.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodLaptop.id,
+                description: `${prodLaptop.name} (Thuê sự kiện)`,
+                quantity: 2,
+                startDate: dayMinus2,
+                endDate: dayPlus1,
+                pricingUnit: 'day',
+                unitPrice: 250000,
+                lateFeePerDay: 100000,
+                subtotal: 1500000,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.rentalOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'RNT/2026/0002',
+          partnerId: p3.id,
+          state: 'confirmed',
+          depositAmount: 2000000,
+          amountTotal: 900000,
+          lateFeeAmount: 0,
+          note: 'Khách đặt trước cho hội chợ cuối tuần.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodMonitor.id,
+                description: `${prodMonitor.name} (Trình chiếu)`,
+                quantity: 1,
+                startDate: dayPlus3,
+                endDate: dayPlus5,
+                pricingUnit: 'day',
+                unitPrice: 450000,
+                lateFeePerDay: 150000,
+                subtotal: 900000,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.rentalOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'RNT/2026/0003',
+          partnerId: p2.id,
+          state: 'returned',
+          depositAmount: 1000000,
+          amountTotal: 600000,
+          lateFeeAmount: 0,
+          pickedUpAt: new Date(today.getTime() - 5 * 86400000),
+          returnedAt: dayMinus2,
+          note: 'Đã kiểm tra và hoàn trả đặt cọc.',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodPrinter.id,
+                description: `${prodPrinter.name} (Thuê quầy tạm)`,
+                quantity: 2,
+                startDate: new Date(today.getTime() - 5 * 86400000),
+                endDate: dayMinus2,
+                pricingUnit: 'day',
+                unitPrice: 100000,
+                lateFeePerDay: 50000,
+                subtotal: 600000,
+                returnCondition: 'Tốt (Nguyên vẹn)',
+                actualReturnDate: dayMinus2,
+              },
+            ],
+          },
+        },
+      });
+    }
+  }
+
   console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2)');
 }
 
