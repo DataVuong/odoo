@@ -1,0 +1,572 @@
+// ==================== INVENTORY (DOUBLE-ENTRY WAREHOUSE) ====================
+
+model StockWarehouse {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  code         String
+  name         String
+  address      String?
+  valuation    String   @default("avco") // fifo | avco
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  locations StockLocation[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("stock_warehouses")
+}
+
+model StockLocation {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  warehouseId  String?  @db.Uuid
+  code         String
+  name         String
+  usage        String   @default("internal") // internal | supplier | customer | production | scrap
+  parentId     String?  @db.Uuid
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  warehouse       StockWarehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  quants          StockQuant[]
+  movesFrom       StockMove[]     @relation("MoveSourceLocation")
+  movesTo         StockMove[]     @relation("MoveDestLocation")
+  pickingsFrom    StockPicking[]  @relation("PickingSourceLocation")
+  pickingsTo      StockPicking[]  @relation("PickingDestLocation")
+  reorderingRules ReorderingRule[]
+
+  @@unique([companyId, code])
+  @@index([companyId, usage])
+  @@map("stock_locations")
+}
+
+model StockLot {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
+  productId    String    @db.Uuid
+  name         String
+  expiryDate   DateTime?
+  note         String?
+  customFields Json      @default("{}")
+  isArchived   Boolean   @default(false)
+  createdBy    String?   @db.Uuid
+  updatedBy    String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  quants StockQuant[]
+  moves  StockMove[]
+
+  @@unique([companyId, productId, name])
+  @@index([companyId, productId])
+  @@map("stock_lots")
+}
+
+model StockPicking {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  pickingType   String    @default("IN") // IN | OUT | INT
+  state         String    @default("draft") // draft | ready | done | cancel
+  partnerId     String?   @db.Uuid
+  locationId    String    @db.Uuid
+  locationDestId String   @db.Uuid
+  scheduledDate DateTime  @default(now())
+  doneDate      DateTime?
+  origin        String?
+  sourceModel   String?
+  sourceId      String?   @db.Uuid
+  note          String?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  location     StockLocation  @relation("PickingSourceLocation", fields: [locationId], references: [id], onDelete: Restrict)
+  locationDest StockLocation  @relation("PickingDestLocation", fields: [locationDestId], references: [id], onDelete: Restrict)
+  moves        StockMove[]
+  qualityChecks QualityCheck[]
+
+  @@unique([companyId, code])
+  @@index([companyId, pickingType, state])
+  @@index([companyId, sourceModel, sourceId])
+  @@map("stock_pickings")
+}
+
+model StockMove {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  pickingId      String?  @db.Uuid
+  productionId   String?  @db.Uuid
+  productId      String   @db.Uuid
+  description    String
+  locationId     String   @db.Uuid
+  locationDestId String   @db.Uuid
+  lotId          String?  @db.Uuid
+  demandQty      Float    @default(1)
+  doneQty        Float    @default(0)
+  unitCost       Float    @default(0)
+  state          String   @default("draft") // draft | done | cancel
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  picking      StockPicking? @relation(fields: [pickingId], references: [id], onDelete: Cascade)
+  location     StockLocation @relation("MoveSourceLocation", fields: [locationId], references: [id], onDelete: Restrict)
+  locationDest StockLocation @relation("MoveDestLocation", fields: [locationDestId], references: [id], onDelete: Restrict)
+  lot          StockLot?     @relation(fields: [lotId], references: [id], onDelete: SetNull)
+
+  @@index([pickingId])
+  @@index([productionId])
+  @@index([companyId, productId])
+  @@map("stock_moves")
+}
+
+model StockQuant {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  productId   String   @db.Uuid
+  locationId  String   @db.Uuid
+  lotId       String?  @db.Uuid
+  quantity    Float    @default(0)
+  reservedQty Float    @default(0)
+  unitCost    Float    @default(0)
+  updatedAt   DateTime @updatedAt
+
+  location StockLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  lot      StockLot?     @relation(fields: [lotId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, productId, locationId])
+  @@index([companyId, locationId])
+  @@map("stock_quants")
+}
+
+model ReorderingRule {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  productId    String   @db.Uuid
+  locationId   String   @db.Uuid
+  minQty       Float    @default(5)
+  maxQty       Float    @default(50)
+  qtyMultiple  Float    @default(1)
+  isArchived   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  location StockLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, productId, locationId])
+  @@map("stock_reordering_rules")
+}
+
+// ==================== PURCHASE ====================
+
+model VendorPricelist {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  partnerId    String   @db.Uuid
+  productId    String   @db.Uuid
+  minQty       Float    @default(1)
+  price        Float
+  leadTimeDays Int      @default(3)
+  currency     String   @default("VND")
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId, partnerId, productId])
+  @@map("purchase_vendor_pricelists")
+}
+
+model PurchaseRequisition {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  code            String
+  name            String
+  requisitionType String    @default("blanket") // blanket | tender
+  state           String    @default("draft") // draft | ongoing | closed | cancel
+  partnerId       String?   @db.Uuid
+  dateEnd         DateTime?
+  note            String?
+  lines           Json      @default("[]")
+  customFields    Json      @default("{}")
+  isArchived      Boolean   @default(false)
+  createdBy       String?   @db.Uuid
+  updatedBy       String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([companyId, code])
+  @@index([companyId, state])
+  @@map("purchase_requisitions")
+}
+
+model PurchaseOrder {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  partnerId     String    @db.Uuid
+  requisitionId String?   @db.Uuid
+  state         String    @default("rfq") // rfq | sent | purchase | done | cancel
+  orderDate     DateTime  @default(now())
+  expectedDate  DateTime?
+  amountUntaxed Float     @default(0)
+  amountTax     Float     @default(0)
+  amountTotal   Float     @default(0)
+  note          String?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lines PurchaseOrderLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state, isArchived])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @db.Uuid
+  productId   String   @db.Uuid
+  description String
+  quantity    Float    @default(1)
+  receivedQty Float    @default(0)
+  billedQty   Float    @default(0)
+  unitPrice   Float    @default(0)
+  taxRate     Float    @default(10)
+  subtotal    Float    @default(0)
+  taxAmount   Float    @default(0)
+  total       Float    @default(0)
+  createdAt   DateTime @default(now())
+
+  order PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("purchase_order_lines")
+}
+
+// ==================== MANUFACTURING & SHOP FLOOR ====================
+
+model MrpWorkcenter {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  code         String
+  name         String
+  capacity     Float    @default(1)
+  costPerHour  Float    @default(200000)
+  efficiency   Float    @default(100)
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  operations  MrpRoutingOperation[]
+  workorders  MrpWorkorder[]
+  equipments  MaintenanceEquipment[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("mrp_workcenters")
+}
+
+model MrpBom {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  code         String
+  productId    String   @db.Uuid
+  productQty   Float    @default(1)
+  version      Int      @default(1)
+  isActive     Boolean  @default(true)
+  byproducts   Json     @default("[]")
+  note         String?
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  lines       MrpBomLine[]
+  operations  MrpRoutingOperation[]
+  productions MrpProduction[]
+  ecos        MrpEco[]
+
+  @@unique([companyId, code])
+  @@index([companyId, productId, isActive])
+  @@map("mrp_boms")
+}
+
+model MrpBomLine {
+  id                 String   @id @default(uuid()) @db.Uuid
+  bomId              String   @db.Uuid
+  componentProductId String   @db.Uuid
+  componentName      String
+  quantity           Float    @default(1)
+  createdAt          DateTime @default(now())
+
+  bom MrpBom @relation(fields: [bomId], references: [id], onDelete: Cascade)
+
+  @@index([bomId])
+  @@map("mrp_bom_lines")
+}
+
+model MrpRoutingOperation {
+  id              String   @id @default(uuid()) @db.Uuid
+  bomId           String   @db.Uuid
+  workcenterId    String   @db.Uuid
+  name            String
+  sequence        Int      @default(10)
+  durationMinutes Float    @default(30)
+  instructions    String?
+  createdAt       DateTime @default(now())
+
+  bom        MrpBom        @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  workcenter MrpWorkcenter @relation(fields: [workcenterId], references: [id], onDelete: Restrict)
+
+  @@index([bomId])
+  @@map("mrp_routing_operations")
+}
+
+model MrpProduction {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @db.Uuid
+  code         String
+  productId    String    @db.Uuid
+  bomId        String    @db.Uuid
+  qtyToProduce Float     @default(1)
+  qtyProduced  Float     @default(0)
+  state        String    @default("draft") // draft | confirmed | in_progress | done | cancel
+  scheduledDate DateTime @default(now())
+  completedAt  DateTime?
+  unitCost     Float     @default(0)
+  totalCost    Float     @default(0)
+  note         String?
+  customFields Json      @default("{}")
+  isArchived   Boolean   @default(false)
+  createdBy    String?   @db.Uuid
+  updatedBy    String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  bom           MrpBom         @relation(fields: [bomId], references: [id], onDelete: Restrict)
+  workorders    MrpWorkorder[]
+  qualityChecks QualityCheck[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state])
+  @@map("mrp_productions")
+}
+
+model MrpWorkorder {
+  id                    String    @id @default(uuid()) @db.Uuid
+  companyId             String    @db.Uuid
+  productionId          String    @db.Uuid
+  workcenterId          String    @db.Uuid
+  name                  String
+  sequence              Int       @default(10)
+  state                 String    @default("pending") // pending | in_progress | paused | done
+  durationExpectedMin   Float     @default(30)
+  durationActualMin     Float     @default(0)
+  qtyProduced           Float     @default(0)
+  qtyScrap              Float     @default(0)
+  instructions          String?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  production MrpProduction @relation(fields: [productionId], references: [id], onDelete: Cascade)
+  workcenter MrpWorkcenter @relation(fields: [workcenterId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, workcenterId, state])
+  @@index([productionId])
+  @@map("mrp_workorders")
+}
+
+// ==================== PLM (ENGINEERING CHANGE ORDERS) ====================
+
+model MrpEco {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @db.Uuid
+  code            String
+  name            String
+  bomId           String    @db.Uuid
+  ecoType         String    @default("bom_change") // bom_change | routing_change
+  stage           String    @default("new") // new | in_review | approved | applied
+  proposedChanges Json      @default("[]")
+  newBomId        String?   @db.Uuid
+  description     String?
+  appliedAt       DateTime?
+  customFields    Json      @default("{}")
+  isArchived      Boolean   @default(false)
+  createdBy       String?   @db.Uuid
+  updatedBy       String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  bom MrpBom @relation(fields: [bomId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, stage])
+  @@map("mrp_ecos")
+}
+
+// ==================== QUALITY ====================
+
+model QualityPoint {
+  id               String   @id @default(uuid()) @db.Uuid
+  companyId        String   @db.Uuid
+  name             String
+  triggerOperation String   @default("picking_in") // picking_in | picking_out | manufacturing
+  productId        String?  @db.Uuid
+  checkType        String   @default("pass_fail") // pass_fail | measure | photo
+  normMin          Float?
+  normMax          Float?
+  normUnit         String?
+  instructions     String?
+  customFields     Json     @default("{}")
+  isArchived       Boolean  @default(false)
+  createdBy        String?  @db.Uuid
+  updatedBy        String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  checks QualityCheck[]
+
+  @@index([companyId, triggerOperation])
+  @@map("quality_points")
+}
+
+model QualityCheck {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  pointId       String    @db.Uuid
+  pickingId     String?   @db.Uuid
+  productionId  String?   @db.Uuid
+  productId     String?   @db.Uuid
+  checkType     String    @default("pass_fail")
+  state         String    @default("pending") // pending | pass | fail
+  measuredValue Float?
+  photoUrl      String?
+  note          String?
+  checkedAt     DateTime?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  point      QualityPoint   @relation(fields: [pointId], references: [id], onDelete: Restrict)
+  picking    StockPicking?  @relation(fields: [pickingId], references: [id], onDelete: SetNull)
+  production MrpProduction? @relation(fields: [productionId], references: [id], onDelete: SetNull)
+  alerts     QualityAlert[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state])
+  @@index([pickingId])
+  @@index([productionId])
+  @@map("quality_checks")
+}
+
+model QualityAlert {
+  id               String   @id @default(uuid()) @db.Uuid
+  companyId        String   @db.Uuid
+  code             String
+  title            String
+  checkId          String?  @db.Uuid
+  productId        String?  @db.Uuid
+  stage            String   @default("new") // new | in_progress | root_cause | solved
+  priority         Int      @default(2)
+  rootCause        String?
+  correctiveAction String?
+  customFields     Json     @default("{}")
+  isArchived       Boolean  @default(false)
+  createdBy        String?  @db.Uuid
+  updatedBy        String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  check QualityCheck? @relation(fields: [checkId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, code])
+  @@index([companyId, stage])
+  @@map("quality_alerts")
+}
+
+// ==================== MAINTENANCE ====================
+
+model MaintenanceEquipment {
+  id                     String    @id @default(uuid()) @db.Uuid
+  companyId              String    @db.Uuid
+  code                   String
+  name                   String
+  serialNumber           String?
+  category               String    @default("Máy móc sản xuất")
+  workcenterId           String?   @db.Uuid
+  location               String?
+  preventiveIntervalDays Int       @default(30)
+  nextMaintenanceDate    DateTime?
+  status                 String    @default("operational") // operational | under_maintenance | broken
+  customFields           Json      @default("{}")
+  isArchived             Boolean   @default(false)
+  createdBy              String?   @db.Uuid
+  updatedBy              String?   @db.Uuid
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  workcenter MrpWorkcenter?       @relation(fields: [workcenterId], references: [id], onDelete: SetNull)
+  requests   MaintenanceRequest[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("maintenance_equipments")
+}
+
+model MaintenanceRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  companyId     String    @db.Uuid
+  code          String
+  title         String
+  equipmentId   String    @db.Uuid
+  requestType   String    @default("corrective") // preventive | corrective
+  stage         String    @default("new") // new | in_progress | repaired | scrap
+  priority      Int       @default(2)
+  scheduledDate DateTime  @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  durationHours Float     @default(0)
+  description   String?
+  customFields  Json      @default("{}")
+  isArchived    Boolean   @default(false)
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  equipment MaintenanceEquipment @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, stage])
+  @@map("maintenance_requests")
+}

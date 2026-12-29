@@ -1,0 +1,21 @@
+{
+  "key": "inventory",
+  "name": "Inventory",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "warehouse",
+  "summary": "Hệ thống kho kép (Double-entry StockQuant/StockLot), tự động sinh phiếu xuất từ Sales/POS, kiểm kê, Reordering Rules và định giá tồn kho.",
+  "depends": ["products", "contacts", "sales", "accounting"],
+  "routes": [
+    { "label": "Phiếu kho", "path": "/inventory" },
+    { "label": "Tồn kho & Kiểm kê", "path": "/inventory/quants" },
+    { "label": "Lô / Seri", "path": "/inventory/lots" },
+    { "label": "Tái đặt hàng", "path": "/inventory/reordering" }
+  ],
+  "permissions": [
+    "inventory.stock_picking.read",
+    "inventory.stock_picking.create",
+    "inventory.stock_picking.write"
+  ],
+  "autoInstall": true
+}

@@ -2004,7 +2004,641 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2 + Phase 3)');
+  // ---- Phase 4: Inventory, Purchase, Manufacturing, Shop Floor, PLM, Quality, Maintenance ----
+  for (const targetCompanyId of [company.id, secondaryCompany.id]) {
+    const wh = await prisma.stockWarehouse.upsert({
+      where: { companyId_code: { companyId: targetCompanyId, code: 'WH' } },
+      update: {},
+      create: {
+        companyId: targetCompanyId,
+        code: 'WH',
+        name: 'Kho Trung Tâm',
+        valuation: 'avco',
+      },
+    });
+    const defaultLocs = [
+      { code: 'WH/STOCK', name: 'Kho Lưu Trữ Chính', usage: 'internal', warehouseId: wh.id },
+      { code: 'PARTNERS/SUPPLIERS', name: 'Vị trí Nhà cung cấp', usage: 'supplier', warehouseId: null },
+      { code: 'PARTNERS/CUSTOMERS', name: 'Vị trí Khách hàng', usage: 'customer', warehouseId: null },
+      { code: 'VIRTUAL/PRODUCTION', name: 'Vị trí Sản xuất (MRP)', usage: 'production', warehouseId: null },
+      { code: 'VIRTUAL/SCRAP', name: 'Vị trí Hao hụt / Phế phẩm', usage: 'scrap', warehouseId: null },
+    ];
+    for (const loc of defaultLocs) {
+      await prisma.stockLocation.upsert({
+        where: { companyId_code: { companyId: targetCompanyId, code: loc.code } },
+        update: {},
+        create: { companyId: targetCompanyId, ...loc },
+      });
+    }
+  }
+
+  const stockLoc = await prisma.stockLocation.findUnique({
+    where: { companyId_code: { companyId: company.id, code: 'WH/STOCK' } },
+  });
+  const supplierLoc = await prisma.stockLocation.findUnique({
+    where: { companyId_code: { companyId: company.id, code: 'PARTNERS/SUPPLIERS' } },
+  });
+  const customerLoc = await prisma.stockLocation.findUnique({
+    where: { companyId_code: { companyId: company.id, code: 'PARTNERS/CUSTOMERS' } },
+  });
+
+  if (stockLoc && supplierLoc && customerLoc && allProducts.length > 0) {
+    const prodLaptop = allProducts.find((p) => p.sku === 'HW-LAP-01') ?? allProducts[0];
+    const prodMonitor = allProducts.find((p) => p.sku === 'HW-MON-02') ?? allProducts[0];
+    const prodPrinter = allProducts.find((p) => p.sku === 'POS-PRT-03') ?? allProducts[0];
+    const prodScanner = allProducts.find((p) => p.sku === 'POS-SCN-04') ?? allProducts[0];
+    const prodPaper = allProducts.find((p) => p.sku === 'CON-PPR-08') ?? allProducts[0];
+
+    // Ensure an assembled finished product exists for MRP/BOM demo
+    let prodPosKit = await prisma.productTemplate.findFirst({
+      where: { companyId: company.id, sku: 'KIT-POS-01' },
+    });
+    if (!prodPosKit) {
+      prodPosKit = await prisma.productTemplate.create({
+        data: {
+          companyId: company.id,
+          name: 'Bộ Thiết bị POS Hoàn chỉnh (Lắp ráp)',
+          productType: 'storable',
+          sku: 'KIT-POS-01',
+          listPrice: 4200000,
+          standardCost: 2700000,
+          uomId: uomUnit.id,
+          categoryId: catHardware.id,
+        },
+      });
+    }
+
+    // 1) Initial Stock Lots & Stock Quants
+    const existingQuants = await prisma.stockQuant.count({
+      where: { companyId: company.id },
+    });
+    if (existingQuants === 0) {
+      const lotLap = await prisma.stockLot.upsert({
+        where: {
+          companyId_productId_name: {
+            companyId: company.id,
+            productId: prodLaptop.id,
+            name: 'LOT-2026-LAP01',
+          },
+        },
+        update: {},
+        create: {
+          companyId: company.id,
+          productId: prodLaptop.id,
+          name: 'LOT-2026-LAP01',
+          expiryDate: new Date(Date.now() + 365 * 86400000),
+          note: 'Lô nhập chính hãng quý 4',
+        },
+      });
+      const lotPrt = await prisma.stockLot.upsert({
+        where: {
+          companyId_productId_name: {
+            companyId: company.id,
+            productId: prodPrinter.id,
+            name: 'LOT-2026-PRT01',
+          },
+        },
+        update: {},
+        create: {
+          companyId: company.id,
+          productId: prodPrinter.id,
+          name: 'LOT-2026-PRT01',
+          note: 'Lô máy in nhiệt 80mm',
+        },
+      });
+
+      await prisma.stockQuant.createMany({
+        data: [
+          {
+            companyId: company.id,
+            productId: prodLaptop.id,
+            locationId: stockLoc.id,
+            lotId: lotLap.id,
+            quantity: 25,
+            unitCost: prodLaptop.standardCost,
+          },
+          {
+            companyId: company.id,
+            productId: prodMonitor.id,
+            locationId: stockLoc.id,
+            quantity: 18,
+            unitCost: prodMonitor.standardCost,
+          },
+          {
+            companyId: company.id,
+            productId: prodPrinter.id,
+            locationId: stockLoc.id,
+            lotId: lotPrt.id,
+            quantity: 30,
+            unitCost: prodPrinter.standardCost,
+          },
+          {
+            companyId: company.id,
+            productId: prodScanner.id,
+            locationId: stockLoc.id,
+            quantity: 28,
+            unitCost: prodScanner.standardCost,
+          },
+          {
+            companyId: company.id,
+            productId: prodPaper.id,
+            locationId: stockLoc.id,
+            quantity: 8, // intentionally below minQty=20 to demonstrate Reordering Alert
+            unitCost: prodPaper.standardCost,
+          },
+          {
+            companyId: company.id,
+            productId: prodPosKit.id,
+            locationId: stockLoc.id,
+            quantity: 6,
+            unitCost: prodPosKit.standardCost,
+          },
+        ],
+      });
+    }
+
+    // Reordering Rules
+    await prisma.reorderingRule.upsert({
+      where: {
+        companyId_productId_locationId: {
+          companyId: company.id,
+          productId: prodPaper.id,
+          locationId: stockLoc.id,
+        },
+      },
+      update: {},
+      create: {
+        companyId: company.id,
+        productId: prodPaper.id,
+        locationId: stockLoc.id,
+        minQty: 20,
+        maxQty: 100,
+        qtyMultiple: 10,
+      },
+    });
+    await prisma.reorderingRule.upsert({
+      where: {
+        companyId_productId_locationId: {
+          companyId: company.id,
+          productId: prodLaptop.id,
+          locationId: stockLoc.id,
+        },
+      },
+      update: {},
+      create: {
+        companyId: company.id,
+        productId: prodLaptop.id,
+        locationId: stockLoc.id,
+        minQty: 10,
+        maxQty: 40,
+        qtyMultiple: 5,
+      },
+    });
+
+    // 2) Purchase Orders, Vendor Pricelist & Requisition
+    const vendor =
+      (await prisma.resPartner.findFirst({
+        where: { companyId: company.id, isVendor: true, isArchived: false },
+      })) ?? allPartners[0];
+
+    const existingPOs = await prisma.purchaseOrder.count({
+      where: { companyId: company.id },
+    });
+    if (existingPOs === 0 && vendor) {
+      const po1 = await prisma.purchaseOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'PO/2026/0001',
+          partnerId: vendor.id,
+          state: 'purchase',
+          expectedDate: new Date(Date.now() + 3 * 86400000),
+          amountUntaxed: 16500000,
+          amountTax: 1650000,
+          amountTotal: 18150000,
+          note: 'Đặt bổ sung máy in nhiệt cho kho trung tâm',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodPrinter.id,
+                description: prodPrinter.name,
+                quantity: 10,
+                receivedQty: 0,
+                billedQty: 0,
+                unitPrice: 1650000,
+                taxRate: 10,
+                subtotal: 16500000,
+                taxAmount: 1650000,
+                total: 18150000,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.stockPicking.create({
+        data: {
+          companyId: company.id,
+          code: 'WH/IN/00001',
+          pickingType: 'IN',
+          state: 'ready',
+          partnerId: vendor.id,
+          locationId: supplierLoc.id,
+          locationDestId: stockLoc.id,
+          origin: po1.code,
+          sourceModel: 'purchase.order',
+          sourceId: po1.id,
+          note: `Phiếu nhập kho từ ${po1.code}`,
+          createdBy: adminUser.id,
+          moves: {
+            create: [
+              {
+                companyId: company.id,
+                productId: prodPrinter.id,
+                description: prodPrinter.name,
+                locationId: supplierLoc.id,
+                locationDestId: stockLoc.id,
+                demandQty: 10,
+                doneQty: 10,
+                unitCost: 1650000,
+                state: 'draft',
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.purchaseOrder.create({
+        data: {
+          companyId: company.id,
+          code: 'PO/2026/0002',
+          partnerId: vendor.id,
+          state: 'rfq',
+          amountUntaxed: 1500000,
+          amountTax: 150000,
+          amountTotal: 1650000,
+          note: 'Yêu cầu báo giá giấy in nhiệt K80 (100 cuộn)',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                productId: prodPaper.id,
+                description: prodPaper.name,
+                quantity: 100,
+                unitPrice: 15000,
+                taxRate: 10,
+                subtotal: 1500000,
+                taxAmount: 150000,
+                total: 1650000,
+              },
+            ],
+          },
+        },
+      });
+
+      await prisma.vendorPricelist.create({
+        data: {
+          companyId: company.id,
+          partnerId: vendor.id,
+          productId: prodPrinter.id,
+          minQty: 5,
+          price: 1600000,
+          leadTimeDays: 3,
+          currency: 'VND',
+          createdBy: adminUser.id,
+        },
+      });
+
+      await prisma.purchaseRequisition.create({
+        data: {
+          companyId: company.id,
+          code: 'REQ/2026/0001',
+          name: 'Thỏa thuận khung cung ứng linh kiện POS 2026',
+          requisitionType: 'blanket',
+          state: 'ongoing',
+          partnerId: vendor.id,
+          dateEnd: new Date(Date.now() + 180 * 86400000),
+          lines: [
+            {
+              productId: prodPrinter.id,
+              productName: prodPrinter.name,
+              quantity: 100,
+              targetPrice: 1600000,
+            },
+            {
+              productId: prodScanner.id,
+              productName: prodScanner.name,
+              quantity: 100,
+              targetPrice: 820000,
+            },
+          ],
+          createdBy: adminUser.id,
+        },
+      });
+    }
+
+    // 3) Manufacturing: Workcenters, BOM, Production Order & Workorders (Shop Floor)
+    const wcAsm = await prisma.mrpWorkcenter.upsert({
+      where: { companyId_code: { companyId: company.id, code: 'WC-ASM' } },
+      update: {},
+      create: {
+        companyId: company.id,
+        code: 'WC-ASM',
+        name: 'Trạm Lắp ráp & Cài đặt POS',
+        capacity: 2,
+        costPerHour: 250000,
+        efficiency: 100,
+      },
+    });
+    const wcTest = await prisma.mrpWorkcenter.upsert({
+      where: { companyId_code: { companyId: company.id, code: 'WC-QC' } },
+      update: {},
+      create: {
+        companyId: company.id,
+        code: 'WC-QC',
+        name: 'Trạm Kiểm thử & Đóng gói',
+        capacity: 1,
+        costPerHour: 180000,
+        efficiency: 100,
+      },
+    });
+
+    let sampleBom = await prisma.mrpBom.findFirst({
+      where: { companyId: company.id, productId: prodPosKit.id },
+    });
+    if (!sampleBom) {
+      sampleBom = await prisma.mrpBom.create({
+        data: {
+          companyId: company.id,
+          code: 'BOM/2026/0001',
+          productId: prodPosKit.id,
+          productQty: 1,
+          version: 1,
+          isActive: true,
+          note: 'Định mức chuẩn lắp ráp 1 Bộ POS Hoàn chỉnh',
+          createdBy: adminUser.id,
+          lines: {
+            create: [
+              {
+                componentProductId: prodPrinter.id,
+                componentName: prodPrinter.name,
+                quantity: 1,
+              },
+              {
+                componentProductId: prodScanner.id,
+                componentName: prodScanner.name,
+                quantity: 1,
+              },
+              {
+                componentProductId: prodPaper.id,
+                componentName: prodPaper.name,
+                quantity: 2,
+              },
+            ],
+          },
+          operations: {
+            create: [
+              {
+                workcenterId: wcAsm.id,
+                name: 'Lắp ráp phần cứng & nạp firmware máy in',
+                sequence: 10,
+                durationMinutes: 25,
+                instructions:
+                  '1. Kết nối cáp USB/LAN máy in 80mm và máy quét 2D.\n2. Lắp 2 cuộn giấy in nhiệt K80 và in trang test.',
+              },
+              {
+                workcenterId: wcTest.id,
+                name: 'Kiểm thử quét mã vạch & đóng thùng',
+                sequence: 20,
+                durationMinutes: 15,
+                instructions:
+                  '1. Quét thử 5 mã vạch 2D liên tiếp.\n2. Dán tem bảo hành và đóng gói hoàn chỉnh.',
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    const existingMOs = await prisma.mrpProduction.count({
+      where: { companyId: company.id },
+    });
+    if (existingMOs === 0 && sampleBom) {
+      await prisma.mrpProduction.create({
+        data: {
+          companyId: company.id,
+          code: 'MO/2026/0001',
+          productId: prodPosKit.id,
+          bomId: sampleBom.id,
+          qtyToProduce: 3,
+          qtyProduced: 0,
+          state: 'confirmed',
+          note: 'Lệnh sản xuất 3 bộ POS cho đơn khách hàng Phương Nam',
+          createdBy: adminUser.id,
+          workorders: {
+            create: [
+              {
+                companyId: company.id,
+                workcenterId: wcAsm.id,
+                name: 'Lắp ráp phần cứng & nạp firmware máy in',
+                sequence: 10,
+                state: 'pending',
+                durationExpectedMin: 75,
+                instructions:
+                  '1. Kết nối cáp USB/LAN máy in 80mm và máy quét 2D.\n2. Lắp 2 cuộn giấy in nhiệt K80 và in trang test.',
+              },
+              {
+                companyId: company.id,
+                workcenterId: wcTest.id,
+                name: 'Kiểm thử quét mã vạch & đóng thùng',
+                sequence: 20,
+                state: 'pending',
+                durationExpectedMin: 45,
+                instructions:
+                  '1. Quét thử 5 mã vạch 2D liên tiếp.\n2. Dán tem bảo hành và đóng gói hoàn chỉnh.',
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    // 4) PLM: Sample ECO proposing BOM v2 upgrade
+    const existingEcos = await prisma.mrpEco.count({
+      where: { companyId: company.id },
+    });
+    if (existingEcos === 0 && sampleBom) {
+      await prisma.mrpEco.create({
+        data: {
+          companyId: company.id,
+          code: 'ECO/2026/0001',
+          name: 'Tăng giấy in nhiệt tặng kèm từ 2 lên 5 cuộn (Bộ POS v2)',
+          bomId: sampleBom.id,
+          ecoType: 'bom_change',
+          stage: 'in_review',
+          description:
+            'Khách hàng đề xuất tăng lượng giấy in tặng kèm trong hộp thành phẩm để dùng đủ tháng đầu.',
+          proposedChanges: [
+            {
+              action: 'update',
+              componentProductId: prodPaper.id,
+              componentName: prodPaper.name,
+              oldQty: 2,
+              newQty: 5,
+            },
+          ],
+          createdBy: adminUser.id,
+        },
+      });
+    }
+
+    // 5) Quality Points, Check & Alert
+    const existingQPoints = await prisma.qualityPoint.count({
+      where: { companyId: company.id },
+    });
+    if (existingQPoints === 0) {
+      const qpIn = await prisma.qualityPoint.create({
+        data: {
+          companyId: company.id,
+          name: 'Kiểm tra ngoại quan & tem niêm phong khi nhập kho',
+          triggerOperation: 'picking_in',
+          productId: prodLaptop.id,
+          checkType: 'pass_fail',
+          instructions: 'Kiểm tra hộp nguyên seal, không móp méo, đúng số seri.',
+          createdBy: adminUser.id,
+        },
+      });
+      await prisma.qualityPoint.create({
+        data: {
+          companyId: company.id,
+          name: 'Đo điện áp nguồn đầu ra bộ POS (210–230V)',
+          triggerOperation: 'manufacturing',
+          productId: prodPosKit.id,
+          checkType: 'measure',
+          normMin: 210,
+          normMax: 230,
+          normUnit: 'V',
+          instructions: 'Dùng đồng hồ đo kiểm tra điện áp nguồn hoạt động ổn định.',
+          createdBy: adminUser.id,
+        },
+      });
+
+      const sampleCheck = await prisma.qualityCheck.create({
+        data: {
+          companyId: company.id,
+          code: 'QC/2026/0001',
+          pointId: qpIn.id,
+          productId: prodLaptop.id,
+          checkType: 'pass_fail',
+          state: 'fail',
+          note: 'Phát hiện 1 vỏ hộp bị rách niêm phong khi giao tới kho.',
+          checkedAt: new Date(),
+          createdBy: adminUser.id,
+        },
+      });
+
+      await prisma.qualityAlert.create({
+        data: {
+          companyId: company.id,
+          code: 'QA/2026/0001',
+          title: 'Hộp Laptop lô nhập bị rách niêm phong bên ngoài',
+          checkId: sampleCheck.id,
+          productId: prodLaptop.id,
+          stage: 'in_progress',
+          priority: 3,
+          rootCause: 'Đóng gói vận chuyển chưa có lớp chống sốc góc.',
+          correctiveAction: 'Yêu cầu nhà cung cấp đổi hộp mới và gia cố kiện hàng.',
+          createdBy: adminUser.id,
+        },
+      });
+    }
+
+    // 6) Maintenance Equipment & Requests (Preventive + Corrective for MTBF/MTTR)
+    const existingEq = await prisma.maintenanceEquipment.count({
+      where: { companyId: company.id },
+    });
+    if (existingEq === 0) {
+      const eq1 = await prisma.maintenanceEquipment.create({
+        data: {
+          companyId: company.id,
+          code: 'EQ-ASM-01',
+          name: 'Băng chuyền lắp ráp POS số 1',
+          serialNumber: 'SN-ASM-2026-001',
+          category: 'Dây chuyền lắp ráp',
+          workcenterId: wcAsm.id,
+          location: 'Xưởng A - Tầng 1',
+          preventiveIntervalDays: 30,
+          nextMaintenanceDate: new Date(Date.now() + 7 * 86400000),
+          status: 'operational',
+          createdBy: adminUser.id,
+        },
+      });
+      const eq2 = await prisma.maintenanceEquipment.create({
+        data: {
+          companyId: company.id,
+          code: 'EQ-TST-02',
+          name: 'Máy đo kiểm thử mạch tự động',
+          serialNumber: 'SN-TST-2026-009',
+          category: 'Thiết bị đo kiểm',
+          workcenterId: wcTest.id,
+          location: 'Xưởng A - Khu QC',
+          preventiveIntervalDays: 45,
+          nextMaintenanceDate: new Date(Date.now() + 14 * 86400000),
+          status: 'under_maintenance',
+          createdBy: adminUser.id,
+        },
+      });
+
+      await prisma.maintenanceRequest.createMany({
+        data: [
+          {
+            companyId: company.id,
+            code: 'MNT/2026/0001',
+            title: 'Bảo dưỡng định kỳ tra dầu băng chuyền số 1',
+            equipmentId: eq1.id,
+            requestType: 'preventive',
+            stage: 'new',
+            priority: 1,
+            scheduledDate: new Date(Date.now() + 3 * 86400000),
+            durationHours: 2,
+            description: 'Kiểm tra dây đai, động cơ và bôi trơn định kỳ hàng tháng.',
+            createdBy: adminUser.id,
+          },
+          {
+            companyId: company.id,
+            code: 'MNT/2026/0002',
+            title: 'Hiệu chuẩn cảm biến máy đo kiểm thử mạch',
+            equipmentId: eq2.id,
+            requestType: 'corrective',
+            stage: 'in_progress',
+            priority: 3,
+            scheduledDate: new Date(),
+            startedAt: new Date(Date.now() - 2 * 3600000),
+            durationHours: 2.5,
+            description: 'Sai số điện áp vượt 2%, đang thay đầu dò và hiệu chuẩn lại.',
+            createdBy: adminUser.id,
+          },
+          {
+            companyId: company.id,
+            code: 'MNT/2026/0003',
+            title: 'Thay cầu chì nguồn băng chuyền số 1',
+            equipmentId: eq1.id,
+            requestType: 'corrective',
+            stage: 'repaired',
+            priority: 2,
+            scheduledDate: new Date(Date.now() - 10 * 86400000),
+            startedAt: new Date(Date.now() - 10 * 86400000),
+            completedAt: new Date(Date.now() - 10 * 86400000 + 1.5 * 3600000),
+            durationHours: 1.5,
+            description: 'Đã thay cầu chì mới, chạy thử tải ổn định.',
+            createdBy: adminUser.id,
+          },
+        ],
+      });
+    }
+  }
+
+  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2 + Phase 3 + Phase 4)');
 }
 
 main()

@@ -1,0 +1,18 @@
+{
+  "key": "plm",
+  "name": "PLM",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "blocks",
+  "summary": "Quản lý vòng đời sản phẩm: Yêu cầu thay đổi kỹ thuật (ECO) dạng Kanban, so sánh diff BOM và nâng phiên bản BOM (v1 → v2).",
+  "depends": ["manufacturing", "inventory"],
+  "routes": [
+    { "label": "Yêu cầu thay đổi (ECO)", "path": "/plm" }
+  ],
+  "permissions": [
+    "plm.mrp_eco.read",
+    "plm.mrp_eco.create",
+    "plm.mrp_eco.write"
+  ],
+  "autoInstall": true
+}

@@ -1,0 +1,20 @@
+{
+  "key": "manufacturing",
+  "name": "Manufacturing",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "factory",
+  "summary": "Quản lý Định mức nguyên vật liệu (BOM), Trạm làm việc, Quy trình công nghệ và Lệnh sản xuất (MO) tự động trừ nguyên liệu & nhập thành phẩm.",
+  "depends": ["inventory", "products"],
+  "routes": [
+    { "label": "Lệnh sản xuất", "path": "/manufacturing" },
+    { "label": "Định mức BOM", "path": "/manufacturing/boms" },
+    { "label": "Trạm làm việc", "path": "/manufacturing/workcenters" }
+  ],
+  "permissions": [
+    "manufacturing.mrp_production.read",
+    "manufacturing.mrp_production.create",
+    "manufacturing.mrp_production.write"
+  ],
+  "autoInstall": true
+}

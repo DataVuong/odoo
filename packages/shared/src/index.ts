@@ -6,6 +6,8 @@ export * from './schemas/contacts.schema';
 export * from './schemas/crm.schema';
 export * from './schemas/expenses-documents.schema';
 export * from './schemas/finance-analytics.schema';
+export * from './schemas/inventory-purchase.schema';
+export * from './schemas/manufacturing-ops.schema';
 export * from './schemas/module.schema';
 export * from './schemas/pos.schema';
 export * from './schemas/products.schema';

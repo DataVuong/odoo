@@ -1,0 +1,20 @@
+{
+  "key": "maintenance",
+  "name": "Maintenance",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "clock",
+  "summary": "Quản lý thiết bị/máy móc gắn Work Center, phiếu bảo dưỡng phòng ngừa & sửa chữa đột xuất dạng Kanban/Calendar, thống kê MTBF & MTTR.",
+  "depends": ["manufacturing", "inventory"],
+  "routes": [
+    { "label": "Phiếu bảo dưỡng", "path": "/maintenance" },
+    { "label": "Thiết bị & Máy móc", "path": "/maintenance/equipment" },
+    { "label": "Lịch bảo dưỡng", "path": "/maintenance/calendar" }
+  ],
+  "permissions": [
+    "maintenance.request.read",
+    "maintenance.request.create",
+    "maintenance.request.write"
+  ],
+  "autoInstall": true
+}

@@ -1,0 +1,20 @@
+{
+  "key": "quality",
+  "name": "Quality",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "shield-check",
+  "summary": "Điểm kiểm soát chất lượng (Pass/Fail, Đo thông số min-max, Chụp ảnh), chặn phiếu kho khi chưa QC và Cảnh báo chất lượng dạng Kanban.",
+  "depends": ["manufacturing", "inventory"],
+  "routes": [
+    { "label": "Phiếu kiểm tra QC", "path": "/quality" },
+    { "label": "Cảnh báo chất lượng", "path": "/quality/alerts" },
+    { "label": "Điểm kiểm soát", "path": "/quality/points" }
+  ],
+  "permissions": [
+    "quality.quality_check.read",
+    "quality.quality_check.create",
+    "quality.quality_check.write"
+  ],
+  "autoInstall": true
+}

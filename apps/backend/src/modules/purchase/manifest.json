@@ -1,0 +1,20 @@
+{
+  "key": "purchase",
+  "name": "Purchase",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "shopping-bag",
+  "summary": "Quản lý Yêu cầu báo giá (RFQ), Đơn mua hàng (PO), Bảng giá NCC, Thỏa thuận khung, tự sinh phiếu nhập kho và đối chiếu 3 chiều.",
+  "depends": ["inventory", "invoicing", "products", "contacts"],
+  "routes": [
+    { "label": "Đơn mua hàng", "path": "/purchase" },
+    { "label": "Bảng giá NCC", "path": "/purchase/pricelists" },
+    { "label": "Thỏa thuận khung", "path": "/purchase/requisitions" }
+  ],
+  "permissions": [
+    "purchase.purchase_order.read",
+    "purchase.purchase_order.create",
+    "purchase.purchase_order.write"
+  ],
+  "autoInstall": true
+}

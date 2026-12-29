@@ -1,0 +1,17 @@
+{
+  "key": "shop_floor",
+  "name": "Shop Floor",
+  "category": "Inventory & Manufacturing",
+  "version": "1.0.0",
+  "icon": "wrench",
+  "summary": "Giao diện điều hành xưởng cảm ứng theo Work Center: thẻ công việc, hướng dẫn thao tác, bấm giờ thực tế và ghi nhận thành phẩm / phế phẩm.",
+  "depends": ["manufacturing", "inventory"],
+  "routes": [
+    { "label": "Điều hành xưởng", "path": "/shop-floor" }
+  ],
+  "permissions": [
+    "shop_floor.workorder.read",
+    "shop_floor.workorder.write"
+  ],
+  "autoInstall": true
+}

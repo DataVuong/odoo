@@ -12,7 +12,7 @@ import type {
   TaxDto,
 } from '@erp/shared';
 import { COMPANY_HEADER_DISPLAY } from '@erp/shared';
-import { ExternalLink, FileText, Plus, Target, Trash2 } from 'lucide-react';
+import { ExternalLink, FileText, Plus, Target, Trash2, Truck } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -449,6 +449,15 @@ function SalesContent() {
               : []),
             ...(selected && (selected.state === 'sale' || selected.state === 'done')
               ? [
+                  {
+                    label: 'Phiếu xuất kho',
+                    value: 'Xem',
+                    icon: <Truck className="h-4 w-4 text-[#714b67]" />,
+                    onClick: () =>
+                      router.push(
+                        `/inventory?sourceModel=sale.order&sourceId=${selected.id}`,
+                      ),
+                  },
                   {
                     label: 'Hóa đơn',
                     value: 'Xem',

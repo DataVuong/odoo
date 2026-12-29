@@ -21,12 +21,19 @@ import { DocumentsModule } from './modules/documents/documents.module';
 import { EquityModule } from './modules/equity/equity.module';
 import { EsgModule } from './modules/esg/esg.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { InvoicingModule } from './modules/invoicing/invoicing.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { ManufacturingModule } from './modules/manufacturing/manufacturing.module';
+import { PlmModule } from './modules/plm/plm.module';
 import { PosModule } from './modules/pos/pos.module';
 import { ProductsModule } from './modules/products/products.module';
+import { PurchaseModule } from './modules/purchase/purchase.module';
+import { QualityModule } from './modules/quality/quality.module';
 import { RentalModule } from './modules/rental/rental.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { ShopFloorModule } from './modules/shop_floor/shop-floor.module';
 import { SignModule } from './modules/sign/sign.module';
 import { SpreadsheetModule } from './modules/spreadsheet/spreadsheet.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
@@ -64,6 +71,13 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
     SpreadsheetModule,
     EquityModule,
     EsgModule,
+    InventoryModule,
+    PurchaseModule,
+    ManufacturingModule,
+    ShopFloorModule,
+    PlmModule,
+    QualityModule,
+    MaintenanceModule,
   ],
   providers: [
     {
