@@ -12,7 +12,7 @@ import type {
   TaxDto,
 } from '@erp/shared';
 import { COMPANY_HEADER_DISPLAY } from '@erp/shared';
-import { ExternalLink, Plus, Target, Trash2 } from 'lucide-react';
+import { ExternalLink, FileText, Plus, Target, Trash2 } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -436,8 +436,8 @@ function SalesContent() {
             { id: 'done', label: 'Đã khóa' },
           ]}
           activeStatus={selected?.state ?? 'draft'}
-          smartButtons={
-            selected?.opportunityId
+          smartButtons={[
+            ...(selected?.opportunityId
               ? [
                   {
                     label: 'Cơ hội CRM',
@@ -446,9 +446,48 @@ function SalesContent() {
                     onClick: () => router.push('/crm'),
                   },
                 ]
-              : []
-          }
+              : []),
+            ...(selected && (selected.state === 'sale' || selected.state === 'done')
+              ? [
+                  {
+                    label: 'Hóa đơn',
+                    value: 'Xem',
+                    icon: <FileText className="h-4 w-4 text-[#714b67]" />,
+                    onClick: () =>
+                      router.push(
+                        `/invoicing?sourceModel=sale.order&sourceId=${selected.id}`,
+                      ),
+                  },
+                ]
+              : []),
+          ]}
           actions={[
+            ...(selected && (selected.state === 'sale' || selected.state === 'done')
+              ? [
+                  {
+                    label: 'Tạo hóa đơn',
+                    variant: 'primary' as const,
+                    disabled: saving,
+                    onClick: () => {
+                      setSaving(true);
+                      setError(null);
+                      void apiFetch<{ id: string }>(
+                        `/invoicing/from-sale-order/${selected.id}`,
+                        { method: 'POST' },
+                      )
+                        .then((inv) => router.push(`/invoicing?id=${inv.id}`))
+                        .catch((err) =>
+                          setError(
+                            err instanceof ApiError
+                              ? err.message
+                              : 'Không thể tạo hóa đơn.',
+                          ),
+                        )
+                        .finally(() => setSaving(false));
+                    },
+                  },
+                ]
+              : []),
             ...(isEditable
               ? [
                   {

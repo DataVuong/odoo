@@ -1,0 +1,528 @@
+// ==================== INVOICING & ACCOUNTING ====================
+
+model AccountAccount {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  code         String
+  name         String
+  accountType  String   // asset | liability | equity | income | expense
+  reconcile    Boolean  @default(false)
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  moveLines AccountMoveLine[]
+  journals  AccountJournal[]
+
+  @@unique([companyId, code])
+  @@index([companyId, accountType])
+  @@map("account_accounts")
+}
+
+model AccountJournal {
+  id               String   @id @default(uuid()) @db.Uuid
+  companyId        String   @db.Uuid
+  code             String
+  name             String
+  journalType      String   // sale | purchase | bank | cash | general
+  defaultAccountId String?  @db.Uuid
+  customFields     Json     @default("{}")
+  isArchived       Boolean  @default(false)
+  createdBy        String?  @db.Uuid
+  updatedBy        String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  defaultAccount AccountAccount? @relation(fields: [defaultAccountId], references: [id], onDelete: SetNull)
+  moves          AccountMove[]
+  payments       AccountPayment[]
+  statements     BankStatement[]
+
+  @@unique([companyId, code])
+  @@index([companyId, journalType])
+  @@map("account_journals")
+}
+
+model AccountMove {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  code           String
+  moveType       String    @default("out_invoice") // out_invoice | in_invoice | out_refund | in_refund | entry
+  state          String    @default("draft") // draft | posted | cancel
+  paymentState   String    @default("not_paid") // not_paid | partial | paid | in_payment
+  journalId      String    @db.Uuid
+  partnerId      String?   @db.Uuid
+  invoiceDate    DateTime  @default(now())
+  dueDate        DateTime?
+  ref            String?
+  sourceModel    String?
+  sourceId       String?   @db.Uuid
+  reversalOfId   String?   @db.Uuid
+  amountUntaxed  Float     @default(0)
+  amountTax      Float     @default(0)
+  amountTotal    Float     @default(0)
+  amountResidual Float     @default(0)
+  note           String?
+  customFields   Json      @default("{}")
+  isArchived     Boolean   @default(false)
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  journal  AccountJournal    @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  lines    AccountMoveLine[]
+  payments AccountPayment[]  @relation("InvoicePayments")
+
+  @@unique([companyId, code])
+  @@index([companyId, moveType, state])
+  @@index([companyId, partnerId])
+  @@index([companyId, sourceModel, sourceId])
+  @@map("account_moves")
+}
+
+model AccountMoveLine {
+  id         String   @id @default(uuid()) @db.Uuid
+  moveId     String   @db.Uuid
+  accountId  String   @db.Uuid
+  partnerId  String?  @db.Uuid
+  productId  String?  @db.Uuid
+  name       String
+  quantity   Float    @default(1)
+  unitPrice  Float    @default(0)
+  taxRate    Float    @default(0)
+  debit      Float    @default(0)
+  credit     Float    @default(0)
+  reconciled Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  move    AccountMove    @relation(fields: [moveId], references: [id], onDelete: Cascade)
+  account AccountAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([moveId])
+  @@index([accountId])
+  @@map("account_move_lines")
+}
+
+model AccountPayment {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @db.Uuid
+  code          String
+  moveId        String?  @db.Uuid
+  journalId     String   @db.Uuid
+  partnerId     String?  @db.Uuid
+  paymentType   String   @default("inbound") // inbound | outbound
+  amount        Float
+  paymentDate   DateTime @default(now())
+  ref           String?
+  state         String   @default("posted") // draft | posted | cancelled
+  paymentMoveId String?  @db.Uuid
+  customFields  Json     @default("{}")
+  isArchived    Boolean  @default(false)
+  createdBy     String?  @db.Uuid
+  updatedBy     String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  invoice AccountMove?   @relation("InvoicePayments", fields: [moveId], references: [id], onDelete: SetNull)
+  journal AccountJournal @relation(fields: [journalId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, moveId])
+  @@map("account_payments")
+}
+
+model BankStatement {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  name         String
+  journalId    String   @db.Uuid
+  date         DateTime @default(now())
+  balanceStart Float    @default(0)
+  balanceEnd   Float    @default(0)
+  state        String   @default("open") // open | posted
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  journal AccountJournal      @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  lines   BankStatementLine[]
+
+  @@index([companyId, journalId])
+  @@map("bank_statements")
+}
+
+model BankStatementLine {
+  id               String   @id @default(uuid()) @db.Uuid
+  statementId      String   @db.Uuid
+  date             DateTime
+  label            String
+  partnerName      String?
+  amount           Float
+  ref              String?
+  isReconciled     Boolean  @default(false)
+  matchedPaymentId String?  @db.Uuid
+  matchedMoveId    String?  @db.Uuid
+  createdAt        DateTime @default(now())
+
+  statement BankStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  @@index([statementId])
+  @@map("bank_statement_lines")
+}
+
+// ==================== EXPENSES ====================
+
+model HrExpenseSheet {
+  id               String    @id @default(uuid()) @db.Uuid
+  companyId        String    @db.Uuid
+  code             String
+  name             String
+  employeeId       String    @db.Uuid
+  state            String    @default("draft") // draft | submitted | approved | posted | paid | refused
+  totalAmount      Float     @default(0)
+  accountingMoveId String?   @db.Uuid
+  paymentMoveId    String?   @db.Uuid
+  approvedBy       String?   @db.Uuid
+  approvedAt       DateTime?
+  note             String?
+  customFields     Json      @default("{}")
+  isArchived       Boolean   @default(false)
+  createdBy        String?   @db.Uuid
+  updatedBy        String?   @db.Uuid
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  expenses HrExpense[]
+
+  @@unique([companyId, code])
+  @@index([companyId, state])
+  @@map("hr_expense_sheets")
+}
+
+model HrExpense {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  name           String
+  employeeId     String   @db.Uuid
+  sheetId        String?  @db.Uuid
+  category       String   @default("Công tác phí")
+  date           DateTime @default(now())
+  amount         Float
+  paidBy         String   @default("employee") // employee | company
+  state          String   @default("draft") // draft | reported | approved | done | refused
+  receiptUrl     String?
+  documentFileId String?  @db.Uuid
+  description    String?
+  customFields   Json     @default("{}")
+  isArchived     Boolean  @default(false)
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sheet HrExpenseSheet? @relation(fields: [sheetId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, state])
+  @@index([sheetId])
+  @@map("hr_expenses")
+}
+
+// ==================== DOCUMENTS ====================
+
+model DocumentFolder {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  name         String
+  parentId     String?  @db.Uuid
+  description  String?
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  files DocumentFile[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+  @@map("document_folders")
+}
+
+model DocumentFile {
+  id             String    @id @default(uuid()) @db.Uuid
+  companyId      String    @db.Uuid
+  folderId       String?   @db.Uuid
+  name           String
+  mimeType       String    @default("application/pdf")
+  sizeBytes      Int       @default(0)
+  contentBase64  String    @db.Text
+  version        Int       @default(1)
+  tags           String[]  @default([])
+  shareToken     String?   @unique
+  shareExpiresAt DateTime?
+  linkedModel    String?
+  linkedId       String?   @db.Uuid
+  sha256         String?
+  customFields   Json      @default("{}")
+  isArchived     Boolean   @default(false)
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  folder   DocumentFolder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  versions DocumentVersion[]
+
+  @@index([companyId, folderId, isArchived])
+  @@map("document_files")
+}
+
+model DocumentVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  fileId        String   @db.Uuid
+  version       Int
+  mimeType      String
+  sizeBytes     Int
+  contentBase64 String   @db.Text
+  sha256        String?
+  createdBy     String?  @db.Uuid
+  createdAt     DateTime @default(now())
+
+  file DocumentFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([fileId, version])
+  @@map("document_versions")
+}
+
+// ==================== SIGN ====================
+
+model SignTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  name           String
+  description    String?
+  sourceFileName String
+  pdfBase64      String   @db.Text
+  fields         Json     @default("[]")
+  customFields   Json     @default("{}")
+  isArchived     Boolean  @default(false)
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  requests SignRequest[]
+
+  @@index([companyId, isArchived])
+  @@map("sign_templates")
+}
+
+model SignRequest {
+  id               String    @id @default(uuid()) @db.Uuid
+  companyId        String    @db.Uuid
+  code             String
+  templateId       String    @db.Uuid
+  title            String
+  state            String    @default("sent") // draft | sent | signed | cancelled
+  signerName       String
+  signerEmail      String
+  signerRole       String    @default("Khách hàng")
+  token            String    @unique @default(uuid()) @db.Uuid
+  fieldValues      Json      @default("{}")
+  signedAt         DateTime?
+  signedPdfBase64  String?   @db.Text
+  signedSha256     String?
+  signedDocumentId String?   @db.Uuid
+  customFields     Json      @default("{}")
+  isArchived       Boolean   @default(false)
+  createdBy        String?   @db.Uuid
+  updatedBy        String?   @db.Uuid
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  template SignTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, state])
+  @@map("sign_requests")
+}
+
+// ==================== SPREADSHEET ====================
+
+model SpreadsheetWorkbook {
+  id                String   @id @default(uuid()) @db.Uuid
+  companyId         String   @db.Uuid
+  name              String
+  description       String?
+  isTemplate        Boolean  @default(false)
+  isDashboardPinned Boolean  @default(false)
+  sheets            Json     @default("[]")
+  customFields      Json     @default("{}")
+  isArchived        Boolean  @default(false)
+  createdBy         String?  @db.Uuid
+  updatedBy         String?  @db.Uuid
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([companyId, isArchived])
+  @@map("spreadsheet_workbooks")
+}
+
+// ==================== EQUITY ====================
+
+model ShareClass {
+  id                    String   @id @default(uuid()) @db.Uuid
+  companyId             String   @db.Uuid
+  name                  String
+  code                  String
+  votingRights          Float    @default(1)
+  liquidationPreference Float    @default(1)
+  pricePerShare         Float    @default(10000)
+  customFields          Json     @default("{}")
+  isArchived            Boolean  @default(false)
+  createdBy             String?  @db.Uuid
+  updatedBy             String?  @db.Uuid
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  transactions EquityTransaction[]
+  optionGrants OptionGrant[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("equity_share_classes")
+}
+
+model Shareholder {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  name            String
+  email           String?
+  partnerId       String?  @db.Uuid
+  shareholderType String   @default("founder") // founder | investor | employee | advisor
+  customFields    Json     @default("{}")
+  isArchived      Boolean  @default(false)
+  createdBy       String?  @db.Uuid
+  updatedBy       String?  @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  transactions EquityTransaction[]
+  optionGrants OptionGrant[]
+
+  @@index([companyId])
+  @@map("equity_shareholders")
+}
+
+model EquityTransaction {
+  id                  String   @id @default(uuid()) @db.Uuid
+  companyId           String   @db.Uuid
+  code                String
+  transactionType     String   @default("issuance") // issuance | transfer | split | cancellation
+  shareClassId        String   @db.Uuid
+  shareholderId       String   @db.Uuid
+  targetShareholderId String?  @db.Uuid
+  shares              Float
+  pricePerShare       Float    @default(10000)
+  totalAmount         Float    @default(0)
+  transactionDate     DateTime @default(now())
+  roundName           String?
+  note                String?
+  customFields        Json     @default("{}")
+  isArchived          Boolean  @default(false)
+  createdBy           String?  @db.Uuid
+  updatedBy           String?  @db.Uuid
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  shareClass  ShareClass  @relation(fields: [shareClassId], references: [id], onDelete: Restrict)
+  shareholder Shareholder @relation(fields: [shareholderId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId, transactionType])
+  @@map("equity_transactions")
+}
+
+model OptionGrant {
+  id               String   @id @default(uuid()) @db.Uuid
+  companyId        String   @db.Uuid
+  code             String
+  shareholderId    String   @db.Uuid
+  shareClassId     String   @db.Uuid
+  totalOptions     Float
+  strikePrice      Float    @default(10000)
+  grantDate        DateTime @default(now())
+  vestingMonths    Int      @default(48)
+  cliffMonths      Int      @default(12)
+  exercisedOptions Float    @default(0)
+  state            String   @default("active") // active | exercised | cancelled
+  customFields     Json     @default("{}")
+  isArchived       Boolean  @default(false)
+  createdBy        String?  @db.Uuid
+  updatedBy        String?  @db.Uuid
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shareholder Shareholder @relation(fields: [shareholderId], references: [id], onDelete: Restrict)
+  shareClass  ShareClass  @relation(fields: [shareClassId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("equity_option_grants")
+}
+
+// ==================== ESG ====================
+
+model EsgEmissionEntry {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @db.Uuid
+  date           DateTime @default(now())
+  period         String   // e.g. 2026-Q1 or 2026-12
+  scope          String   // scope_1 | scope_2 | scope_3
+  category       String   // Điện năng | Nhiên liệu | Nước | Công tác | Khác
+  activityLabel  String
+  quantity       Float
+  unit           String   @default("kWh")
+  emissionFactor Float    @default(0.6766) // kg CO2e per unit
+  co2eKg         Float
+  sourceMoveId   String?  @db.Uuid
+  note           String?
+  customFields   Json     @default("{}")
+  isArchived     Boolean  @default(false)
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([companyId, period, scope])
+  @@map("esg_emission_entries")
+}
+
+model EsgMetric {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @db.Uuid
+  period       String
+  pillar       String   // environmental | social | governance
+  name         String
+  value        Float
+  unit         String
+  targetValue  Float?
+  note         String?
+  customFields Json     @default("{}")
+  isArchived   Boolean  @default(false)
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId, period, pillar])
+  @@map("esg_metrics")
+}

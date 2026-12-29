@@ -1,0 +1,19 @@
+{
+  "key": "documents",
+  "name": "Documents",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "folder-open",
+  "summary": "Kho tài liệu tập trung theo thư mục, xem trước PDF/ảnh, quản lý phiên bản, chia sẻ link có thời hạn và tạo nhanh chứng từ kế toán.",
+  "depends": ["accounting", "invoicing", "expenses", "contacts"],
+  "routes": [
+    { "label": "Tài liệu", "path": "/documents" }
+  ],
+  "permissions": [
+    "documents.document_file.read",
+    "documents.document_file.create",
+    "documents.document_file.write",
+    "documents.document_file.delete"
+  ],
+  "autoInstall": true
+}

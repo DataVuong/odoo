@@ -1,0 +1,18 @@
+{
+  "key": "sign",
+  "name": "Sign",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "pen-tool",
+  "summary": "Ký tên điện tử PDF: đặt vùng ký kéo-thả, gửi link ký online, ghép chữ ký pdf-lib + mã kiểm chứng SHA-256 và tự động lưu vào Documents.",
+  "depends": ["documents", "contacts"],
+  "routes": [
+    { "label": "Ký điện tử", "path": "/sign" }
+  ],
+  "permissions": [
+    "sign.sign_request.read",
+    "sign.sign_request.create",
+    "sign.sign_request.write"
+  ],
+  "autoInstall": true
+}

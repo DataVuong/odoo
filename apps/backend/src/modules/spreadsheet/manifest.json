@@ -1,0 +1,18 @@
+{
+  "key": "spreadsheet",
+  "name": "Spreadsheet",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "table",
+  "summary": "Trình bảng tính trực tuyến tích hợp công thức Excel (HyperFormula), hàm truy vấn số liệu sống =ERP.* và xuất file .xlsx.",
+  "depends": ["accounting", "documents", "sales"],
+  "routes": [
+    { "label": "Bảng tính", "path": "/spreadsheet" }
+  ],
+  "permissions": [
+    "spreadsheet.workbook.read",
+    "spreadsheet.workbook.create",
+    "spreadsheet.workbook.write"
+  ],
+  "autoInstall": true
+}

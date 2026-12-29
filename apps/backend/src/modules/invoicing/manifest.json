@@ -1,0 +1,19 @@
+{
+  "key": "invoicing",
+  "name": "Invoicing",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "file-text",
+  "summary": "Quản lý Hóa đơn bán/mua, Hoàn tiền, liên kết đơn bán hàng và ghi nhận thanh toán nhiều đợt.",
+  "depends": ["accounting", "contacts", "products", "sales"],
+  "routes": [
+    { "label": "Hóa đơn", "path": "/invoicing" }
+  ],
+  "permissions": [
+    "invoicing.account_move.read",
+    "invoicing.account_move.create",
+    "invoicing.account_move.write",
+    "invoicing.account_move.delete"
+  ],
+  "autoInstall": true
+}

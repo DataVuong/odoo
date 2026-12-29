@@ -1,0 +1,19 @@
+{
+  "key": "expenses",
+  "name": "Expenses",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "receipt",
+  "summary": "Quản lý phiếu chi phí nhân viên, chứng từ hóa đơn, bảng kê duyệt chi và hạch toán hoàn tiền vào kế toán.",
+  "depends": ["accounting", "contacts"],
+  "routes": [
+    { "label": "Chi phí", "path": "/expenses" },
+    { "label": "Bảng kê duyệt chi", "path": "/expenses/sheets" }
+  ],
+  "permissions": [
+    "expenses.hr_expense.read",
+    "expenses.hr_expense.create",
+    "expenses.hr_expense.write"
+  ],
+  "autoInstall": true
+}

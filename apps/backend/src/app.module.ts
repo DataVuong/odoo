@@ -14,13 +14,21 @@ import { ModuleActiveGuard } from './core/rbac/module-active.guard';
 import { PermissionGuard } from './core/rbac/permission.guard';
 import { RedisModule } from './core/redis/redis.module';
 import { SequenceModule } from './core/sequences/sequence.module';
+import { AccountingModule } from './modules/accounting/accounting.module';
 import { ContactsModule } from './modules/contacts/contacts.module';
 import { CrmModule } from './modules/crm/crm.module';
+import { DocumentsModule } from './modules/documents/documents.module';
+import { EquityModule } from './modules/equity/equity.module';
+import { EsgModule } from './modules/esg/esg.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { InvoicingModule } from './modules/invoicing/invoicing.module';
 import { PosModule } from './modules/pos/pos.module';
 import { ProductsModule } from './modules/products/products.module';
 import { RentalModule } from './modules/rental/rental.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { SignModule } from './modules/sign/sign.module';
+import { SpreadsheetModule } from './modules/spreadsheet/spreadsheet.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 
 @Module({
@@ -48,6 +56,14 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
     PosModule,
     SubscriptionsModule,
     RentalModule,
+    AccountingModule,
+    InvoicingModule,
+    ExpensesModule,
+    DocumentsModule,
+    SignModule,
+    SpreadsheetModule,
+    EquityModule,
+    EsgModule,
   ],
   providers: [
     {

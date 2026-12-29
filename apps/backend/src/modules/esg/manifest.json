@@ -1,0 +1,18 @@
+{
+  "key": "esg",
+  "name": "ESG",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "leaf",
+  "summary": "Ghi nhận phát thải carbon (Scope 1, 2, 3), tiêu thụ điện/nước/nhiên liệu, trích xuất từ hóa đơn kế toán và báo cáo ESG.",
+  "depends": ["accounting", "documents"],
+  "routes": [
+    { "label": "Báo cáo ESG & Carbon", "path": "/esg" }
+  ],
+  "permissions": [
+    "esg.emission.read",
+    "esg.emission.create",
+    "esg.emission.write"
+  ],
+  "autoInstall": true
+}

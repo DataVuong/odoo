@@ -1,0 +1,18 @@
+{
+  "key": "equity",
+  "name": "Equity",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "pie-chart",
+  "summary": "Quản lý cổ phần, cổ đông, giao dịch phát hành/chuyển nhượng, quyền chọn ESOP & bảng Cap Table tính tỷ lệ sở hữu và pha loãng.",
+  "depends": ["accounting", "contacts"],
+  "routes": [
+    { "label": "Cap Table & Vốn", "path": "/equity" }
+  ],
+  "permissions": [
+    "equity.cap_table.read",
+    "equity.cap_table.create",
+    "equity.cap_table.write"
+  ],
+  "autoInstall": true
+}

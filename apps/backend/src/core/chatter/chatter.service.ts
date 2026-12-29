@@ -69,6 +69,30 @@ export class ChatterService {
     return this.toMessageDto(created);
   }
 
+  async logSystemNote(params: {
+    resModel: string;
+    resId: string;
+    body: string;
+    authorId?: string;
+    companyId?: string;
+  }): Promise<MailMessageDto | null> {
+    const targetCompanyId = params.companyId ?? this.requestContext.getCompanyId();
+    const targetAuthorId = params.authorId ?? this.requestContext.getUserId();
+    if (!targetCompanyId || !targetAuthorId) return null;
+
+    return this.createMessage(
+      {
+        resModel: params.resModel,
+        resId: params.resId,
+        messageType: 'system_tracking',
+        body: params.body,
+        attachmentIds: [],
+      },
+      targetAuthorId,
+      targetCompanyId,
+    );
+  }
+
   async trackFieldChanges(params: {
     companyId?: string;
     authorId?: string;

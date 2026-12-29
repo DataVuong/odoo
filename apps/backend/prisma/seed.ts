@@ -1,5 +1,7 @@
+import * as crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 const prisma = new PrismaClient();
 
@@ -1085,7 +1087,924 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2)');
+  // ---- Phase 3: Finance & Accounting Seed Data (Idempotent) ----
+  const defaultAccounts = [
+    { code: '111', name: 'Tiền mặt', accountType: 'asset', reconcile: false },
+    { code: '112', name: 'Tiền gửi ngân hàng', accountType: 'asset', reconcile: false },
+    { code: '131', name: 'Phải thu khách hàng', accountType: 'asset', reconcile: true },
+    { code: '133', name: 'Thuế GTGT được khấu trừ', accountType: 'asset', reconcile: false },
+    { code: '331', name: 'Phải trả người bán', accountType: 'liability', reconcile: true },
+    { code: '3331', name: 'Thuế GTGT phải nộp', accountType: 'liability', reconcile: false },
+    { code: '411', name: 'Vốn đầu tư của chủ sở hữu', accountType: 'equity', reconcile: false },
+    { code: '511', name: 'Doanh thu bán hàng và cung cấp dịch vụ', accountType: 'income', reconcile: false },
+    { code: '632', name: 'Giá vốn hàng bán', accountType: 'expense', reconcile: false },
+    { code: '642', name: 'Chi phí quản lý doanh nghiệp', accountType: 'expense', reconcile: false },
+    { code: '811', name: 'Chi phí khác', accountType: 'expense', reconcile: false },
+  ];
+  const defaultJournals = [
+    { code: 'SALE', name: 'Nhật ký Bán hàng', journalType: 'sale', defaultAccountCode: '511' },
+    { code: 'PURCH', name: 'Nhật ký Mua hàng', journalType: 'purchase', defaultAccountCode: '642' },
+    { code: 'BANK', name: 'Ngân hàng', journalType: 'bank', defaultAccountCode: '112' },
+    { code: 'CASH', name: 'Tiền mặt', journalType: 'cash', defaultAccountCode: '111' },
+    { code: 'MISC', name: 'Nhật ký Tổng hợp', journalType: 'general', defaultAccountCode: '642' },
+  ];
+
+  for (const targetCompanyId of [company.id, secondaryCompany.id]) {
+    for (const acc of defaultAccounts) {
+      await prisma.accountAccount.upsert({
+        where: { companyId_code: { companyId: targetCompanyId, code: acc.code } },
+        update: {},
+        create: { companyId: targetCompanyId, ...acc },
+      });
+    }
+    const compAccounts = await prisma.accountAccount.findMany({
+      where: { companyId: targetCompanyId },
+    });
+    const accMap = new Map(compAccounts.map((a) => [a.code, a.id]));
+    for (const j of defaultJournals) {
+      await prisma.accountJournal.upsert({
+        where: { companyId_code: { companyId: targetCompanyId, code: j.code } },
+        update: {},
+        create: {
+          companyId: targetCompanyId,
+          code: j.code,
+          name: j.name,
+          journalType: j.journalType,
+          defaultAccountId: accMap.get(j.defaultAccountCode) ?? null,
+        },
+      });
+    }
+  }
+
+  // Seed Accounting Moves, Invoices, Payments, Bank Statements for primary company
+  const existingMoves = await prisma.accountMove.count({
+    where: { companyId: company.id },
+  });
+  if (existingMoves === 0 && allPartners.length > 0) {
+    const compAccounts = await prisma.accountAccount.findMany({
+      where: { companyId: company.id },
+    });
+    const compJournals = await prisma.accountJournal.findMany({
+      where: { companyId: company.id },
+    });
+    const acc = new Map(compAccounts.map((a) => [a.code, a.id]));
+    const jnl = new Map(compJournals.map((j) => [j.code, j.id]));
+    const p1 = allPartners[0];
+    const p2 = allPartners[1] ?? p1;
+    const p3 = allPartners[2] ?? p1;
+    const vendor =
+      (await prisma.resPartner.findFirst({
+        where: { companyId: company.id, isVendor: true },
+      })) ?? p2;
+    const firstSO = await prisma.saleOrder.findFirst({
+      where: { companyId: company.id, code: 'SO/2026/0001' },
+    });
+
+    const today = new Date();
+    const daysAgo10 = new Date(today.getTime() - 10 * 86400000);
+    const daysAgo5 = new Date(today.getTime() - 5 * 86400000);
+    const daysAhead15 = new Date(today.getTime() + 15 * 86400000);
+
+    // Opening capital entry (500M VND)
+    await prisma.accountMove.create({
+      data: {
+        companyId: company.id,
+        code: 'MISC/2026/00001',
+        moveType: 'entry',
+        state: 'posted',
+        paymentState: 'paid',
+        journalId: jnl.get('MISC')!,
+        invoiceDate: daysAgo10,
+        ref: 'Góp vốn điều lệ ban đầu',
+        amountUntaxed: 500000000,
+        amountTax: 0,
+        amountTotal: 500000000,
+        amountResidual: 0,
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              accountId: acc.get('112')!,
+              name: 'Nhận vốn góp vào tài khoản ngân hàng',
+              debit: 500000000,
+              credit: 0,
+            },
+            {
+              accountId: acc.get('411')!,
+              name: 'Ghi tăng vốn đầu tư chủ sở hữu',
+              debit: 0,
+              credit: 500000000,
+            },
+          ],
+        },
+      },
+    });
+
+    // Customer Invoice 1 (Posted, Partially Paid)
+    const inv1 = await prisma.accountMove.create({
+      data: {
+        companyId: company.id,
+        code: 'INV/2026/00001',
+        moveType: 'out_invoice',
+        state: 'posted',
+        paymentState: 'partial',
+        journalId: jnl.get('SALE')!,
+        partnerId: p1.id,
+        invoiceDate: daysAgo5,
+        dueDate: daysAhead15,
+        ref: firstSO?.code ?? 'SO/2026/0001',
+        sourceModel: firstSO ? 'sale.order' : null,
+        sourceId: firstSO?.id ?? null,
+        amountUntaxed: 62800000,
+        amountTax: 6280000,
+        amountTotal: 69080000,
+        amountResidual: 39080000,
+        note: 'Hóa đơn bán Laptop & Màn hình 4K cho Sao Việt',
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              accountId: acc.get('511')!,
+              partnerId: p1.id,
+              name: 'Doanh thu Laptop Doanh Nhân & Màn hình 27" 4K',
+              quantity: 1,
+              unitPrice: 62800000,
+              taxRate: 10,
+              debit: 0,
+              credit: 62800000,
+            },
+            {
+              accountId: acc.get('3331')!,
+              partnerId: p1.id,
+              name: 'Thuế GTGT đầu ra 10%',
+              quantity: 1,
+              unitPrice: 6280000,
+              taxRate: 0,
+              debit: 0,
+              credit: 6280000,
+            },
+            {
+              accountId: acc.get('131')!,
+              partnerId: p1.id,
+              name: 'Phải thu khách hàng Sao Việt',
+              quantity: 1,
+              unitPrice: 69080000,
+              taxRate: 0,
+              debit: 69080000,
+              credit: 0,
+            },
+          ],
+        },
+      },
+    });
+
+    // Partial Payment (30,000,000 VND) for INV/2026/00001
+    const payMove1 = await prisma.accountMove.create({
+      data: {
+        companyId: company.id,
+        code: 'PBNK/2026/00001',
+        moveType: 'entry',
+        state: 'posted',
+        paymentState: 'paid',
+        journalId: jnl.get('BANK')!,
+        partnerId: p1.id,
+        invoiceDate: today,
+        ref: 'Thu tiền đợt 1 INV/2026/00001',
+        amountUntaxed: 30000000,
+        amountTax: 0,
+        amountTotal: 30000000,
+        amountResidual: 0,
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              accountId: acc.get('112')!,
+              partnerId: p1.id,
+              name: 'Thu chuyển khoản đợt 1 INV/2026/00001',
+              debit: 30000000,
+              credit: 0,
+            },
+            {
+              accountId: acc.get('131')!,
+              partnerId: p1.id,
+              name: 'Giảm công nợ INV/2026/00001',
+              debit: 0,
+              credit: 30000000,
+            },
+          ],
+        },
+      },
+    });
+
+    const pay1 = await prisma.accountPayment.create({
+      data: {
+        companyId: company.id,
+        code: 'PAY/2026/00001',
+        moveId: inv1.id,
+        journalId: jnl.get('BANK')!,
+        partnerId: p1.id,
+        paymentType: 'inbound',
+        amount: 30000000,
+        paymentDate: today,
+        ref: 'INV/2026/00001',
+        state: 'posted',
+        paymentMoveId: payMove1.id,
+        createdBy: adminUser.id,
+      },
+    });
+
+    // Customer Invoice 2 (Draft)
+    await prisma.accountMove.create({
+      data: {
+        companyId: company.id,
+        code: 'INV/2026/00002',
+        moveType: 'out_invoice',
+        state: 'draft',
+        paymentState: 'not_paid',
+        journalId: jnl.get('SALE')!,
+        partnerId: p3.id,
+        invoiceDate: today,
+        dueDate: daysAhead15,
+        ref: 'SO/2026/0002',
+        amountUntaxed: 24000000,
+        amountTax: 2400000,
+        amountTotal: 26400000,
+        amountResidual: 26400000,
+        note: 'Hóa đơn nháp chờ xác nhận đăng sổ',
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              accountId: acc.get('511')!,
+              partnerId: p3.id,
+              name: 'Thiết bị POS & dịch vụ cài đặt',
+              quantity: 1,
+              unitPrice: 24000000,
+              taxRate: 10,
+              debit: 0,
+              credit: 24000000,
+            },
+            {
+              accountId: acc.get('3331')!,
+              partnerId: p3.id,
+              name: 'Thuế GTGT đầu ra 10%',
+              quantity: 1,
+              unitPrice: 2400000,
+              taxRate: 0,
+              debit: 0,
+              credit: 2400000,
+            },
+            {
+              accountId: acc.get('131')!,
+              partnerId: p3.id,
+              name: 'Phải thu khách hàng',
+              quantity: 1,
+              unitPrice: 26400000,
+              taxRate: 0,
+              debit: 26400000,
+              credit: 0,
+            },
+          ],
+        },
+      },
+    });
+
+    // Vendor Bill 1 (Posted, Unpaid)
+    await prisma.accountMove.create({
+      data: {
+        companyId: company.id,
+        code: 'BILL/2026/00001',
+        moveType: 'in_invoice',
+        state: 'posted',
+        paymentState: 'not_paid',
+        journalId: jnl.get('PURCH')!,
+        partnerId: vendor.id,
+        invoiceDate: daysAgo5,
+        dueDate: daysAhead15,
+        ref: 'HD-NCC-2026-088',
+        amountUntaxed: 15000000,
+        amountTax: 1500000,
+        amountTotal: 16500000,
+        amountResidual: 16500000,
+        note: 'Hóa đơn thuê máy chủ & hạ tầng văn phòng',
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              accountId: acc.get('642')!,
+              partnerId: vendor.id,
+              name: 'Chi phí hạ tầng máy chủ & văn phòng',
+              quantity: 1,
+              unitPrice: 15000000,
+              taxRate: 10,
+              debit: 15000000,
+              credit: 0,
+            },
+            {
+              accountId: acc.get('133')!,
+              partnerId: vendor.id,
+              name: 'Thuế GTGT đầu vào 10%',
+              quantity: 1,
+              unitPrice: 1500000,
+              taxRate: 0,
+              debit: 1500000,
+              credit: 0,
+            },
+            {
+              accountId: acc.get('331')!,
+              partnerId: vendor.id,
+              name: 'Phải trả nhà cung cấp',
+              quantity: 1,
+              unitPrice: 16500000,
+              taxRate: 0,
+              debit: 0,
+              credit: 16500000,
+            },
+          ],
+        },
+      },
+    });
+
+    // Sample Bank Statement
+    await prisma.bankStatement.create({
+      data: {
+        companyId: company.id,
+        name: 'Sao kê Vietcombank - Kỳ hiện tại',
+        journalId: jnl.get('BANK')!,
+        date: today,
+        balanceStart: 500000000,
+        balanceEnd: 530000000,
+        state: 'open',
+        createdBy: adminUser.id,
+        lines: {
+          create: [
+            {
+              date: today,
+              label: 'Sao Viet chuyen khoan dot 1 INV/2026/00001',
+              partnerName: p1.name,
+              amount: 30000000,
+              ref: 'INV/2026/00001',
+              isReconciled: true,
+              matchedPaymentId: pay1.id,
+              matchedMoveId: inv1.id,
+            },
+            {
+              date: today,
+              label: 'Phi dich vu ngan hang thang nay',
+              partnerName: 'Vietcombank',
+              amount: -55000,
+              ref: 'VCB-FEE-01',
+              isReconciled: false,
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  // Seed Expenses & Expense Sheet
+  const existingExpenses = await prisma.hrExpense.count({
+    where: { companyId: company.id },
+  });
+  if (existingExpenses === 0) {
+    await prisma.hrExpense.create({
+      data: {
+        companyId: company.id,
+        name: 'Vé máy bay công tác gặp khách hàng Hà Nội',
+        employeeId: adminUser.id,
+        category: 'Công tác phí',
+        amount: 3200000,
+        paidBy: 'employee',
+        state: 'draft',
+        description: 'Khứ hồi SGN-HAN triển khai dự án Đông Á',
+        createdBy: adminUser.id,
+      },
+    });
+    await prisma.hrExpense.create({
+      data: {
+        companyId: company.id,
+        name: 'Chi phí tiếp khách đối tác Phương Nam',
+        employeeId: adminUser.id,
+        category: 'Tiếp khách',
+        amount: 1450000,
+        paidBy: 'employee',
+        state: 'draft',
+        description: 'Ăn trưa trao đổi ký kết hợp đồng POS',
+        createdBy: adminUser.id,
+      },
+    });
+    const sheet1 = await prisma.hrExpenseSheet.create({
+      data: {
+        companyId: company.id,
+        code: 'EXP/2026/0001',
+        name: 'Bảng kê chi phí văn phòng phẩm & đi lại',
+        employeeId: adminUser.id,
+        state: 'submitted',
+        totalAmount: 1850000,
+        note: 'Kính trình quản lý phê duyệt hoàn ứng',
+        createdBy: adminUser.id,
+      },
+    });
+    await prisma.hrExpense.create({
+      data: {
+        companyId: company.id,
+        name: 'Mua giấy in & văn phòng phẩm tháng này',
+        employeeId: adminUser.id,
+        sheetId: sheet1.id,
+        category: 'Văn phòng phẩm',
+        amount: 1850000,
+        paidBy: 'employee',
+        state: 'reported',
+        createdBy: adminUser.id,
+      },
+    });
+  }
+
+  // Seed Documents & Sign Template/Request (with real valid PDFs generated by pdf-lib)
+  const existingDocs = await prisma.documentFile.count({
+    where: { companyId: company.id },
+  });
+  const makeSamplePdfBase64 = async (title: string, lines: string[]) => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    page.drawText(title, {
+      x: 50,
+      y: 770,
+      size: 18,
+      font: fontBold,
+      color: rgb(0.44, 0.29, 0.4),
+    });
+    let y = 730;
+    for (const ln of lines) {
+      page.drawText(ln, { x: 50, y, size: 11, font, color: rgb(0.15, 0.15, 0.2) });
+      y -= 24;
+    }
+    const bytes = await doc.save();
+    return Buffer.from(bytes).toString('base64');
+  };
+
+  if (existingDocs === 0) {
+    const folderBills = await prisma.documentFolder.upsert({
+      where: { companyId_name: { companyId: company.id, name: 'Hóa đơn đầu vào' } },
+      update: {},
+      create: {
+        companyId: company.id,
+        name: 'Hóa đơn đầu vào',
+        description: 'Chứng từ, hóa đơn mua hàng từ nhà cung cấp',
+      },
+    });
+    const folderContracts = await prisma.documentFolder.upsert({
+      where: { companyId_name: { companyId: company.id, name: 'Hợp đồng khách hàng' } },
+      update: {},
+      create: {
+        companyId: company.id,
+        name: 'Hợp đồng khách hàng',
+        description: 'Hợp đồng dịch vụ và phụ lục ký với khách hàng',
+      },
+    });
+    await prisma.documentFolder.upsert({
+      where: { companyId_name: { companyId: company.id, name: 'Hợp đồng đã ký' } },
+      update: {},
+      create: {
+        companyId: company.id,
+        name: 'Hợp đồng đã ký',
+        description: 'Tự động lưu trữ bản PDF đã ký điện tử từ module Sign',
+      },
+    });
+
+    const billPdf = await makeSamplePdfBase64('HOA DON DIEN TU - CHI PHI HA TANG', [
+      'Nha cung cap: Cong ty Ha tang Cloud Viet Nam',
+      'So hoa don: HD-NCC-2026-088',
+      'Noi dung: Thue may chu & luu tru ERP quy hien tai',
+      'Truoc thue: 15,000,000 VND | VAT 10%: 1,500,000 VND',
+      'Tong thanh toan: 16,500,000 VND',
+    ]);
+    const billBuf = Buffer.from(billPdf, 'base64');
+    const billSha = crypto.createHash('sha256').update(billBuf).digest('hex');
+
+    await prisma.documentFile.create({
+      data: {
+        companyId: company.id,
+        folderId: folderBills.id,
+        name: 'Hoa-don-ha-tang-cloud-2026.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: billBuf.length,
+        contentBase64: billPdf,
+        version: 1,
+        tags: ['hoa-don', 'ke-toan'],
+        sha256: billSha,
+        createdBy: adminUser.id,
+        versions: {
+          create: {
+            version: 1,
+            mimeType: 'application/pdf',
+            sizeBytes: billBuf.length,
+            contentBase64: billPdf,
+            sha256: billSha,
+            createdBy: adminUser.id,
+          },
+        },
+      },
+    });
+
+    const contractPdf = await makeSamplePdfBase64('HOP DONG CUNG CAP DICH VU ERP 2026', [
+      'Ben A (Ben cung cap): Cong ty Co phan ERP Viet Nam',
+      'Ben B (Khach hang): Cong ty TNHH Cong nghe Sao Viet',
+      'Dieu 1: Pham vi trien khai he thong ERP (CRM, Sales, Accounting).',
+      'Dieu 2: Tong gia tri hop dong: 150,000,000 VND (chua bao gom VAT).',
+      'Dieu 3: Hai ben xac nhan ky ten dien tu ben duoi.',
+    ]);
+    const contractBuf = Buffer.from(contractPdf, 'base64');
+    const contractSha = crypto.createHash('sha256').update(contractBuf).digest('hex');
+
+    await prisma.documentFile.create({
+      data: {
+        companyId: company.id,
+        folderId: folderContracts.id,
+        name: 'Hop-dong-trien-khai-ERP-SaoViet.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: contractBuf.length,
+        contentBase64: contractPdf,
+        version: 1,
+        tags: ['hop-dong', 'quan-trong'],
+        sha256: contractSha,
+        createdBy: adminUser.id,
+        versions: {
+          create: {
+            version: 1,
+            mimeType: 'application/pdf',
+            sizeBytes: contractBuf.length,
+            contentBase64: contractPdf,
+            sha256: contractSha,
+            createdBy: adminUser.id,
+          },
+        },
+      },
+    });
+  }
+
+  // Seed Sign Template & Request
+  const existingTemplates = await prisma.signTemplate.count({
+    where: { companyId: company.id },
+  });
+  if (existingTemplates === 0) {
+    const signPdf = await makeSamplePdfBase64('HOP DONG DICH VU ERP (MAU KY SO)', [
+      'Ben A: Cong ty Co phan ERP Viet Nam',
+      'Ben B: Khach hang ky xac nhan ben duoi',
+      'Noi dung: Cung cap goi ban quyen & trien khai ERP Modular 2026.',
+      'Vui long dien Ho ten, Ngay ky va ve Chu ky vao khung quy dinh.',
+    ]);
+    const tpl = await prisma.signTemplate.create({
+      data: {
+        companyId: company.id,
+        name: 'Mẫu Hợp đồng Dịch vụ ERP 2026',
+        description: 'Hợp đồng chuẩn gồm 3 vùng ký: Chữ ký, Họ tên, Ngày ký',
+        sourceFileName: 'hop-dong-erp-2026.pdf',
+        pdfBase64: signPdf,
+        fields: [
+          {
+            id: 'f-name',
+            type: 'name',
+            label: 'Họ và tên người ký',
+            role: 'Khách hàng',
+            page: 1,
+            x: 0.1,
+            y: 0.62,
+            width: 0.35,
+            height: 0.05,
+            required: true,
+          },
+          {
+            id: 'f-date',
+            type: 'date',
+            label: 'Ngày ký',
+            role: 'Khách hàng',
+            page: 1,
+            x: 0.55,
+            y: 0.62,
+            width: 0.25,
+            height: 0.05,
+            required: true,
+          },
+          {
+            id: 'f-sig',
+            type: 'signature',
+            label: 'Chữ ký đại diện',
+            role: 'Khách hàng',
+            page: 1,
+            x: 0.1,
+            y: 0.72,
+            width: 0.35,
+            height: 0.1,
+            required: true,
+          },
+        ],
+        createdBy: adminUser.id,
+      },
+    });
+
+    await prisma.signRequest.create({
+      data: {
+        companyId: company.id,
+        code: 'SIGN/2026/0001',
+        templateId: tpl.id,
+        title: 'Ký Hợp đồng ERP 2026 — Công ty Sao Việt',
+        state: 'sent',
+        signerName: 'Nguyễn Minh Tuấn',
+        signerEmail: 'tuan.nm@saoviet.vn',
+        signerRole: 'Khách hàng',
+        createdBy: adminUser.id,
+      },
+    });
+  }
+
+  // Seed Live Spreadsheet Workbooks
+  const existingWorkbooks = await prisma.spreadsheetWorkbook.count({
+    where: { companyId: company.id },
+  });
+  if (existingWorkbooks === 0) {
+    await prisma.spreadsheetWorkbook.create({
+      data: {
+        companyId: company.id,
+        name: 'Báo cáo Tài chính Live ERP 2026',
+        description: 'Tự động kéo số liệu sống từ Kế toán, Bán hàng và Thuê bao bằng hàm =ERP.*',
+        isTemplate: false,
+        isDashboardPinned: true,
+        sheets: [
+          {
+            name: 'TongHop2026',
+            rows: 12,
+            cols: 5,
+            cells: {
+              A1: 'Chỉ tiêu tài chính',
+              B1: 'Giá trị (VND)',
+              C1: 'Công thức sử dụng',
+              A2: 'Doanh thu kế toán (TK 511)',
+              B2: '=ERP.ACCOUNT_BALANCE("511")',
+              C2: 'Live từ Sổ cái TK 511',
+              A3: 'Chi phí quản lý (TK 642)',
+              B3: '=ERP.ACCOUNT_BALANCE("642")',
+              C3: 'Live từ Sổ cái TK 642',
+              A4: 'Lợi nhuận thuần ước tính',
+              B4: '=B2-B3',
+              C4: 'Công thức HyperFormula =B2-B3',
+              A5: 'Tổng đơn bán hàng 2026',
+              B5: '=ERP.SALES_TOTAL("2026")',
+              C5: 'Live từ module Sales',
+              A6: 'Doanh thu định kỳ tháng (MRR)',
+              B6: '=ERP.MRR()',
+              C6: 'Live từ module Subscriptions',
+              A7: 'Tiền gửi ngân hàng (TK 112)',
+              B7: '=ERP.ACCOUNT_BALANCE("112")',
+              C7: 'Live từ Sổ cái TK 112',
+              A8: 'Đánh giá hiệu quả',
+              B8: '=IF(B4>0,"Có lãi","Cần tối ưu")',
+              C8: 'Hàm điều kiện IF',
+            },
+          },
+        ],
+        createdBy: adminUser.id,
+      },
+    });
+  }
+
+  // Seed Equity (Share Classes, Shareholders, Transactions, ESOP)
+  const existingShareClasses = await prisma.shareClass.count({
+    where: { companyId: company.id },
+  });
+  if (existingShareClasses === 0) {
+    const clsCommon = await prisma.shareClass.create({
+      data: {
+        companyId: company.id,
+        name: 'Cổ phần Phổ thông',
+        code: 'COMMON',
+        votingRights: 1,
+        liquidationPreference: 1,
+        pricePerShare: 10000,
+        createdBy: adminUser.id,
+      },
+    });
+    const clsPref = await prisma.shareClass.create({
+      data: {
+        companyId: company.id,
+        name: 'Cổ phần Ưu đãi Series A',
+        code: 'PREF-A',
+        votingRights: 1,
+        liquidationPreference: 1.5,
+        pricePerShare: 25000,
+        createdBy: adminUser.id,
+      },
+    });
+
+    const sh1 = await prisma.shareholder.create({
+      data: {
+        companyId: company.id,
+        name: 'Nguyễn Văn Vương (CEO / Co-Founder)',
+        email: 'vuong@erp.local',
+        shareholderType: 'founder',
+        createdBy: adminUser.id,
+      },
+    });
+    const sh2 = await prisma.shareholder.create({
+      data: {
+        companyId: company.id,
+        name: 'Trần Hoàng Long (CTO / Co-Founder)',
+        email: 'long@erp.local',
+        shareholderType: 'founder',
+        createdBy: adminUser.id,
+      },
+    });
+    const sh3 = await prisma.shareholder.create({
+      data: {
+        companyId: company.id,
+        name: 'Quỹ Đầu tư Công nghệ Mekong Ventures',
+        email: 'invest@mekongvc.vn',
+        shareholderType: 'investor',
+        createdBy: adminUser.id,
+      },
+    });
+    const sh4 = await prisma.shareholder.create({
+      data: {
+        companyId: company.id,
+        name: 'Lê Hoàng Cường (Trưởng phòng Kỹ thuật)',
+        email: 'cuong.le@erp.local',
+        shareholderType: 'employee',
+        createdBy: adminUser.id,
+      },
+    });
+
+    const yearAgo = new Date(Date.now() - 365 * 86400000);
+    const monthsAgo18 = new Date(Date.now() - 540 * 86400000);
+
+    await prisma.equityTransaction.createMany({
+      data: [
+        {
+          companyId: company.id,
+          code: 'EQ/2026/0001',
+          transactionType: 'issuance',
+          shareClassId: clsCommon.id,
+          shareholderId: sh1.id,
+          shares: 500000,
+          pricePerShare: 10000,
+          totalAmount: 5000000000,
+          transactionDate: monthsAgo18,
+          roundName: 'Founders Round',
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          code: 'EQ/2026/0002',
+          transactionType: 'issuance',
+          shareClassId: clsCommon.id,
+          shareholderId: sh2.id,
+          shares: 300000,
+          pricePerShare: 10000,
+          totalAmount: 3000000000,
+          transactionDate: monthsAgo18,
+          roundName: 'Founders Round',
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          code: 'EQ/2026/0003',
+          transactionType: 'issuance',
+          shareClassId: clsPref.id,
+          shareholderId: sh3.id,
+          shares: 150000,
+          pricePerShare: 25000,
+          totalAmount: 3750000000,
+          transactionDate: yearAgo,
+          roundName: 'Series A',
+          createdBy: adminUser.id,
+        },
+      ],
+    });
+
+    await prisma.optionGrant.create({
+      data: {
+        companyId: company.id,
+        code: 'ESOP/2026/0001',
+        shareholderId: sh4.id,
+        shareClassId: clsCommon.id,
+        totalOptions: 50000,
+        strikePrice: 10000,
+        grantDate: monthsAgo18,
+        vestingMonths: 48,
+        cliffMonths: 12,
+        exercisedOptions: 0,
+        state: 'active',
+        createdBy: adminUser.id,
+      },
+    });
+  }
+
+  // Seed ESG Carbon Emissions & Social/Governance Metrics
+  const existingEsg = await prisma.esgEmissionEntry.count({
+    where: { companyId: company.id },
+  });
+  if (existingEsg === 0) {
+    await prisma.esgEmissionEntry.createMany({
+      data: [
+        {
+          companyId: company.id,
+          period: '2026-Q1',
+          scope: 'scope_1',
+          category: 'Nhiên liệu',
+          activityLabel: 'Xăng dầu xe công ty vận chuyển nội thành',
+          quantity: 420,
+          unit: 'L',
+          emissionFactor: 2.31,
+          co2eKg: 970.2,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026-Q1',
+          scope: 'scope_2',
+          category: 'Điện năng',
+          activityLabel: 'Tiêu thụ điện văn phòng trụ sở chính Q1',
+          quantity: 4500,
+          unit: 'kWh',
+          emissionFactor: 0.6766,
+          co2eKg: 3044.7,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026-Q2',
+          scope: 'scope_2',
+          category: 'Điện năng',
+          activityLabel: 'Tiêu thụ điện văn phòng & phòng máy chủ Q2',
+          quantity: 4800,
+          unit: 'kWh',
+          emissionFactor: 0.6766,
+          co2eKg: 3247.68,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026-Q2',
+          scope: 'scope_3',
+          category: 'Công tác',
+          activityLabel: 'Di chuyển hàng không công tác SGN-HAN',
+          quantity: 6800,
+          unit: 'km',
+          emissionFactor: 0.15,
+          co2eKg: 1020,
+          createdBy: adminUser.id,
+        },
+      ],
+    });
+
+    await prisma.esgMetric.createMany({
+      data: [
+        {
+          companyId: company.id,
+          period: '2026',
+          pillar: 'environmental',
+          name: 'Tỷ lệ sử dụng hóa đơn & tài liệu điện tử không giấy',
+          value: 92,
+          unit: '%',
+          targetValue: 95,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026',
+          pillar: 'social',
+          name: 'Tỷ lệ nữ giới trong đội ngũ quản lý',
+          value: 40,
+          unit: '%',
+          targetValue: 45,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026',
+          pillar: 'social',
+          name: 'Số giờ đào tạo trung bình / nhân sự / năm',
+          value: 32,
+          unit: 'giờ',
+          targetValue: 40,
+          createdBy: adminUser.id,
+        },
+        {
+          companyId: company.id,
+          period: '2026',
+          pillar: 'governance',
+          name: 'Tỷ lệ kiểm toán bảo mật & tuân thủ dữ liệu',
+          value: 100,
+          unit: '%',
+          targetValue: 100,
+          createdBy: adminUser.id,
+        },
+      ],
+    });
+  }
+
+  console.log('Seed completed: admin@erp.local / Admin@123456 (with Master Data + Phase 2 + Phase 3)');
 }
 
 main()

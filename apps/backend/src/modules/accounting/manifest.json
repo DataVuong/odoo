@@ -1,0 +1,22 @@
+{
+  "key": "accounting",
+  "name": "Accounting",
+  "category": "Finance & Accounting",
+  "version": "1.0.0",
+  "icon": "calculator",
+  "summary": "Kế toán bút toán kép (Nợ = Có), hệ thống tài khoản, đối soát sao kê ngân hàng và báo cáo tài chính động (P&L, Balance Sheet, Sổ cái).",
+  "depends": ["contacts", "products", "sales"],
+  "routes": [
+    { "label": "Bút toán", "path": "/accounting" },
+    { "label": "Hệ thống tài khoản", "path": "/accounting/accounts" },
+    { "label": "Đối soát ngân hàng", "path": "/accounting/bank" },
+    { "label": "Báo cáo tài chính", "path": "/accounting/reports" }
+  ],
+  "permissions": [
+    "accounting.account_move.read",
+    "accounting.account_move.create",
+    "accounting.account_move.write",
+    "accounting.account_move.delete"
+  ],
+  "autoInstall": true
+}
