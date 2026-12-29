@@ -62,7 +62,7 @@ export default function ManufacturingPage() {
     setLoading(true);
     try {
       const [moList, bomList] = await Promise.all([
-        apiFetch<MrpProductionDto[]>('/manufacturing/productions'),
+        apiFetch<MrpProductionDto[]>('/manufacturing/orders'),
         apiFetch<MrpBomDto[]>('/manufacturing/boms').catch(() => []),
       ]);
       setProductions(moList);
@@ -111,7 +111,7 @@ export default function ManufacturingPage() {
     setErrorMsg(null);
     try {
       const created = await apiFetch<MrpProductionDto>(
-        '/manufacturing/productions',
+        '/manufacturing/orders',
         {
           method: 'POST',
           body: JSON.stringify({
@@ -140,7 +140,7 @@ export default function ManufacturingPage() {
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      await apiFetch(`/manufacturing/productions/${selectedMo.id}/${endpoint}`, {
+      await apiFetch(`/manufacturing/orders/${selectedMo.id}/${endpoint}`, {
         method: 'POST',
       });
       await loadAll();
