@@ -138,7 +138,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         uninstallModule,
       }}
     >
-      {children}
+      <React.Fragment key={user?.activeCompanyId || 'anon'}>
+        {children}
+      </React.Fragment>
     </AuthContext.Provider>
   );
 }
