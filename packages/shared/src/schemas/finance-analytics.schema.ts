@@ -7,6 +7,12 @@ export const SpreadsheetSheetSchema = z.object({
   rows: z.number().int().min(5).max(100).default(20),
   cols: z.number().int().min(3).max(26).default(10),
   cells: z.record(z.string()).default({}),
+  charts: z.array(z.object({
+    name: z.string().min(1),
+    kind: z.enum(['bar', 'line', 'pie']),
+    categories: z.array(z.string()),
+    series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })),
+  })).optional(),
 });
 export type SpreadsheetSheet = z.infer<typeof SpreadsheetSheetSchema>;
 

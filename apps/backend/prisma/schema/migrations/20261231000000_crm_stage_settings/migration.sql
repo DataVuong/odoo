@@ -1,0 +1,3 @@
+ALTER TABLE "crm_stages" ADD COLUMN "guidance" TEXT,
+  ADD COLUMN "teamIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[],
+  ADD COLUMN "automation" JSONB NOT NULL DEFAULT '{}';

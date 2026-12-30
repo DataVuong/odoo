@@ -1,10 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   CreateCrmLeadInput,
   CreateCrmLostReasonInput,
   CreateCrmStageInput,
   CreateCrmTeamInput,
+  TeamDetails,
+  CrmAssigneeDto,
   CrmLeadDto,
+  CrmForecastColumn,
   CrmLeadState,
   CrmLeadType,
   CrmLostReasonDto,
@@ -13,8 +16,12 @@ import type {
   MarkCrmLeadLostInput,
   MoveCrmLeadStageInput,
   UpdateCrmLeadInput,
+  UpdateCrmStageInput,
 } from '@erp/shared';
 import { Prisma } from '@prisma/client';
+import * as ExcelJS from 'exceljs';
+import { Readable } from 'node:stream';
+import { CreateCrmLeadSchema } from '@erp/shared';
 import { ChatterService } from '../../core/chatter/chatter.service';
 import { RequestContextService } from '../../core/context/request-context.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -26,6 +33,87 @@ export class CrmService {
     private readonly requestContext: RequestContextService,
     private readonly chatter: ChatterService,
   ) {}
+
+  async previewImport(fileName: string, content: string) {
+    if (content.length > 7_000_000) throw new BadRequestException('Tệp tối đa 5 MB.');
+    const buffer = Buffer.from(content, 'base64');
+    const workbook = new ExcelJS.Workbook();
+    try {
+      if (/\.xlsx$/i.test(fileName)) await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+      else if (/\.csv$/i.test(fileName)) await workbook.csv.read(Readable.from([buffer]));
+      else throw new BadRequestException('Chỉ hỗ trợ CSV và XLSX.');
+    } catch { throw new BadRequestException('Không đọc được tệp CSV hoặc XLSX.'); }
+    const sheet = workbook.worksheets[0];
+    if (!sheet || sheet.rowCount > 1001) throw new BadRequestException('Tệp cần có tối đa 1000 dòng dữ liệu.');
+    const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+    const headers = sheet.getRow(1).values as unknown[];
+    const fields = headers.map((v) => {
+      const key = normalize(String(v ?? ''));
+      return ({ name: 'name', ten: 'name', tencohoi: 'name', tenlead: 'name' } as Record<string, string>)[key] ?? ({
+        contactname: 'contactName', khachhang: 'contactName', lienhe: 'contactName',
+        email: 'email', emaillienhe: 'email', phone: 'phone', sodienthoai: 'phone',
+        expectedrevenue: 'expectedRevenue', doanhthu: 'expectedRevenue', doanhthukivong: 'expectedRevenue',
+        probability: 'probability', xacsuat: 'probability', priority: 'priority', uutien: 'priority',
+        expectedclosing: 'expectedClosing', ngaydong: 'expectedClosing', ngaydongdukien: 'expectedClosing',
+      } as Record<string, string>)[key];
+    });
+    if (!fields.includes('name')) throw new BadRequestException('Thiếu cột Tên cơ hội hoặc name.');
+    const rows: unknown[] = [];
+    const errors: { row: number; message: string }[] = [];
+    for (let i = 2; i <= sheet.rowCount; i++) {
+      const row = sheet.getRow(i);
+      if (!row.hasValues) continue;
+      const data: Record<string, unknown> = {};
+      fields.forEach((field, col) => {
+        if (!field) return;
+        const value = row.getCell(col).text.trim();
+        if (!value) return;
+        if (['expectedRevenue', 'probability', 'priority'].includes(field)) data[field] = Number(value.replace(/,/g, ''));
+        else if (field === 'expectedClosing') {
+          const date = new Date(value);
+          data[field] = Number.isNaN(date.getTime()) ? value : date.toISOString();
+        } else data[field] = value;
+      });
+      const parsed = CreateCrmLeadSchema.safeParse(data);
+      if (parsed.success) rows.push(parsed.data);
+      else errors.push({ row: i, message: parsed.error.issues.map((issue) => issue.message).join('; ') });
+    }
+    return { rows, errors };
+  }
+
+  async forecast(filters: {
+    myOpportunities: boolean;
+    upcomingClosing: boolean;
+    search?: string;
+    monthsCount: number;
+  }): Promise<CrmForecastColumn[]> {
+    const userId = this.requestContext.getUserId();
+    if (filters.myOpportunities && !userId) return [];
+    const rows = await this.listLeads({
+      type: 'opportunity',
+      search: filters.search,
+      assigneeId: filters.myOpportunities ? userId : undefined,
+      state: filters.upcomingClosing ? 'active' : undefined,
+    });
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const columns: CrmForecastColumn[] = [{ key: 'none', label: 'Không', total: 0, opportunities: [] }];
+    for (let i = 0; i < filters.monthsCount; i++) {
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
+      const key = month.toISOString().slice(0, 7);
+      columns.push({ key, label: `tháng ${month.getUTCMonth() + 1} ${month.getUTCFullYear()}`, total: 0, opportunities: [] });
+    }
+    const byKey = new Map(columns.map((column) => [column.key, column]));
+    for (const row of rows) {
+      const date = row.expectedClosing ? new Date(row.expectedClosing) : null;
+      if (filters.upcomingClosing && date && date.getTime() < today) continue;
+      const column = byKey.get(date ? date.toISOString().slice(0, 7) : 'none');
+      if (!column) continue;
+      column.opportunities.push(row);
+      column.total += row.weightedRevenue;
+    }
+    return columns;
+  }
 
   async listStages(): Promise<CrmStageDto[]> {
     const companyId = this.requireCompanyId();
@@ -40,6 +128,9 @@ export class CrmService {
       sequence: s.sequence,
       defaultProbability: s.defaultProbability,
       isWon: s.isWon,
+      guidance: s.guidance,
+      teamIds: s.teamIds,
+      automation: s.automation as CrmStageDto['automation'],
     }));
   }
 
@@ -52,6 +143,8 @@ export class CrmService {
         sequence: input.sequence,
         defaultProbability: input.defaultProbability,
         isWon: input.isWon,
+        guidance: input.guidance ?? null,
+        teamIds: input.teamIds,
       },
     });
     return {
@@ -61,7 +154,34 @@ export class CrmService {
       sequence: row.sequence,
       defaultProbability: row.defaultProbability,
       isWon: row.isWon,
+      guidance: row.guidance,
+      teamIds: row.teamIds,
+      automation: row.automation as CrmStageDto['automation'],
     };
+  }
+
+  async updateStage(id: string, input: UpdateCrmStageInput): Promise<CrmStageDto> {
+    const companyId = this.requireCompanyId();
+    const stage = await this.prisma.crmStage.findFirst({ where: { id, companyId, isArchived: false } });
+    if (!stage) throw new NotFoundException('Không tìm thấy giai đoạn.');
+    if (input.teamIds?.length) {
+      const count = await this.prisma.crmTeam.count({ where: { companyId, id: { in: input.teamIds }, isArchived: false } });
+      if (count !== new Set(input.teamIds).size) throw new BadRequestException('Đội ngũ không hợp lệ.');
+    }
+    const row = await this.prisma.crmStage.update({
+      where: { id }, data: { ...input, automation: input.automation as Prisma.InputJsonValue | undefined },
+    });
+    return { id: row.id, companyId, name: row.name, sequence: row.sequence, defaultProbability: row.defaultProbability,
+      isWon: row.isWon, guidance: row.guidance, teamIds: row.teamIds, automation: row.automation as CrmStageDto['automation'] };
+  }
+
+  async deleteStage(id: string): Promise<{ id: string }> {
+    const companyId = this.requireCompanyId();
+    const stage = await this.prisma.crmStage.findFirst({ where: { id, companyId }, include: { _count: { select: { leads: true } } } });
+    if (!stage) throw new NotFoundException('Không tìm thấy giai đoạn.');
+    if (stage._count.leads) throw new BadRequestException('Giai đoạn còn cơ hội. Hãy chuyển các cơ hội trước khi xóa.');
+    await this.prisma.crmStage.delete({ where: { id } });
+    return { id };
   }
 
   async listTeams(): Promise<CrmTeamDto[]> {
@@ -75,6 +195,9 @@ export class CrmService {
       companyId: t.companyId,
       name: t.name,
       leaderId: t.leaderId,
+      emailAlias: t.emailAlias,
+      emailPolicy: t.emailPolicy,
+      memberIds: t.memberIds,
     }));
   }
 
@@ -95,6 +218,26 @@ export class CrmService {
     };
   }
 
+  async updateTeam(id: string, input: TeamDetails) {
+    const companyId = this.requireCompanyId();
+    const where = { id, companyId, isArchived: false };
+    const before = await this.prisma.crmTeam.findFirst({ where });
+    if (!before) throw new NotFoundException('Không tìm thấy bộ phận.');
+    const ids = new Set((await this.listTeamMembers()).map(u => u.id));
+    const members = new Set(input.memberIds);
+    if (input.leaderId) members.add(input.leaderId);
+    if ([...members].some(key => !ids.has(key))) throw new BadRequestException('Thành viên không hợp lệ.');
+    const after = await this.prisma.crmTeam.update({
+      where, data: { ...input, memberIds: [...members] },
+    });
+    const authorId = this.requestContext.getUserId();
+    if (authorId) await this.chatter.trackFieldChanges({
+      companyId, authorId, resModel: 'crm.team', resId: id, before, after,
+      trackedFields: ['name', 'leaderId', 'emailAlias', 'emailPolicy', 'memberIds'],
+    });
+    return after;
+  }
+
   async listLostReasons(): Promise<CrmLostReasonDto[]> {
     const companyId = this.requireCompanyId();
     const rows = await this.prisma.crmLostReason.findMany({
@@ -106,6 +249,44 @@ export class CrmService {
       companyId: r.companyId,
       name: r.name,
     }));
+  }
+
+  async listAssignees(): Promise<CrmAssigneeDto[]> {
+    const companyId = this.requireCompanyId();
+    const rows = await this.prisma.userCompany.findMany({
+      where: {
+        companyId,
+        user: { isActive: true, isArchived: false },
+      },
+      include: {
+        user: {
+          select: { id: true, fullName: true, email: true, avatarUrl: true },
+        },
+      },
+      orderBy: { user: { fullName: 'asc' } },
+    });
+    return rows.map((r) => r.user);
+  }
+
+  async listTeamMembers(): Promise<CrmAssigneeDto[]> {
+    const companyId = this.requireCompanyId();
+    const [users, employees] = await Promise.all([
+      this.prisma.userCompany.findMany({
+        where: { companyId, user: { isActive: true, isArchived: false } },
+        include: { user: { select: { id: true, fullName: true, email: true, avatarUrl: true } } },
+      }),
+      this.prisma.resPartner.findMany({
+        where: { companyId, isEmployee: true, isArchived: false },
+        select: { id: true, name: true, email: true },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+    const result: CrmAssigneeDto[] = users.map(row => row.user);
+    const existing = new Set(result.map(row => row.id));
+    for (const employee of employees) {
+      if (!existing.has(employee.id)) result.push({ id: employee.id, fullName: employee.name, email: employee.email ?? '', avatarUrl: null });
+    }
+    return result.sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
   }
 
   async createLostReason(
@@ -176,6 +357,44 @@ export class CrmService {
     return this.toLeadDto(row);
   }
 
+  async archivedLeads(): Promise<CrmLeadDto[]> {
+    const companyId = this.requireCompanyId();
+    const rows = await this.prisma.crmLead.findMany({
+      where: { companyId, isArchived: true },
+      include: { stage: { select: { name: true } }, _count: { select: { saleOrders: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return rows.map((row) => this.toLeadDto(row));
+  }
+
+  async deleteArchivedLead(id: string, includeHistory = false): Promise<{ id: string }> {
+    const companyId = this.requireCompanyId();
+    return this.prisma.$transaction(async (tx) => {
+      const lead = await tx.crmLead.findFirst({
+        where: { id, companyId, isArchived: true },
+        include: { _count: { select: { saleOrders: true } } },
+      });
+      if (!lead) throw new NotFoundException('Không tìm thấy cơ hội đã lưu trữ.');
+      const [messages, activities] = await Promise.all([
+        tx.mailMessage.count({ where: { companyId, resModel: 'crm.lead', resId: id } }),
+        tx.mailActivity.count({ where: { companyId, resModel: 'crm.lead', resId: id } }),
+      ]);
+      const attachments = await tx.irAttachment.count({ where: { companyId, resModel: 'crm.lead', resId: id } });
+      if (lead._count.saleOrders || attachments) {
+        throw new BadRequestException('Cơ hội có báo giá hoặc tệp đính kèm liên quan nên chưa thể xóa vĩnh viễn.');
+      }
+      if ((messages || activities) && !includeHistory) throw new BadRequestException('Hãy xác nhận xóa cả lịch sử trao đổi và hoạt động.');
+      if (includeHistory) {
+        const linkedAttachments = await tx.irAttachment.count({ where: { companyId, message: { resModel: 'crm.lead', resId: id } } });
+        if (linkedAttachments) throw new BadRequestException('Lịch sử có tệp đính kèm nên chưa thể xóa vĩnh viễn.');
+        await tx.mailActivity.deleteMany({ where: { companyId, resModel: 'crm.lead', resId: id } });
+        await tx.mailMessage.deleteMany({ where: { companyId, resModel: 'crm.lead', resId: id } });
+      }
+      await tx.crmLead.delete({ where: { id } });
+      return { id };
+    });
+  }
+
   async createLead(input: CreateCrmLeadInput): Promise<CrmLeadDto> {
     const companyId = this.requireCompanyId();
     const userId = this.requestContext.getUserId();
@@ -217,6 +436,7 @@ export class CrmService {
         email: input.email ?? null,
         phone: input.phone ?? null,
         expectedRevenue: input.expectedRevenue,
+        expectedClosing: input.expectedClosing ? new Date(input.expectedClosing) : null,
         probability,
         priority: input.priority,
         description: input.description ?? null,
@@ -264,6 +484,9 @@ export class CrmService {
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.expectedRevenue !== undefined
           ? { expectedRevenue: input.expectedRevenue }
+          : {}),
+        ...(input.expectedClosing !== undefined
+          ? { expectedClosing: input.expectedClosing ? new Date(input.expectedClosing) : null }
           : {}),
         ...(input.probability !== undefined
           ? { probability: input.probability }
@@ -317,6 +540,9 @@ export class CrmService {
 
     if (!existing) throw new NotFoundException(`CRM Lead ${id} not found`);
     if (!stage) throw new NotFoundException(`CRM Stage ${input.stageId} not found`);
+    if (stage.teamIds.length && (!existing.teamId || !stage.teamIds.includes(existing.teamId))) {
+      throw new BadRequestException('Giai đoạn không dành cho đội ngũ của cơ hội.');
+    }
 
     const probability =
       input.probability !== undefined
@@ -324,18 +550,27 @@ export class CrmService {
         : stage.defaultProbability;
     const state = stage.isWon ? 'won' : 'active';
 
-    const updated = await this.prisma.crmLead.update({
-      where: { id },
-      data: {
-        stageId: stage.id,
-        probability,
-        state,
-        updatedBy: userId ?? null,
-      },
-      include: {
-        stage: { select: { name: true } },
-        _count: { select: { saleOrders: true } },
-      },
+    const automation = stage.automation as CrmStageDto['automation'];
+    const entering = existing.stageId !== stage.id;
+    if (entering && automation?.assigneeId) {
+      const member = await this.prisma.userCompany.findUnique({ where: { userId_companyId: { userId: automation.assigneeId, companyId } } });
+      if (!member) throw new BadRequestException('Người phụ trách không thuộc công ty.');
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.crmLead.update({
+        where: { id },
+        data: { stageId: stage.id, probability, state, updatedBy: userId ?? null,
+          ...(entering && automation?.assigneeId ? { assigneeId: automation.assigneeId } : {}) },
+        include: { stage: { select: { name: true } }, _count: { select: { saleOrders: true } } },
+      });
+      const assigneeId = automation?.assigneeId ?? existing.assigneeId ?? userId;
+      if (entering && automation?.activitySummary && assigneeId && userId) {
+        await tx.mailActivity.create({ data: {
+          companyId, resModel: 'crm.lead', resId: id, activityType: 'todo', summary: automation.activitySummary,
+          dueDate: new Date(Date.now() + (automation.activityDays ?? 0) * 86400000), assigneeId, createdBy: userId,
+        } });
+      }
+      return result;
     });
 
     if (userId) {
@@ -470,6 +705,7 @@ export class CrmService {
     email: string | null;
     phone: string | null;
     expectedRevenue: number;
+    expectedClosing: Date | null;
     probability: number;
     priority: number;
     lostReasonId: string | null;
@@ -497,6 +733,7 @@ export class CrmService {
       email: row.email,
       phone: row.phone,
       expectedRevenue: row.expectedRevenue,
+      expectedClosing: row.expectedClosing?.toISOString() ?? null,
       probability: row.probability,
       weightedRevenue: Math.round((row.expectedRevenue * row.probability) / 100),
       priority: row.priority,

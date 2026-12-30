@@ -11,6 +11,7 @@ import {
   FormViewShell,
   type ErpViewMode,
 } from '@/components/views';
+import { ContactDataMenu } from './data-menu';
 import { apiFetch, ApiError } from '@/lib/api-client';
 
 export default function ContactsPage() {
@@ -240,6 +241,7 @@ export default function ContactsPage() {
   return (
     <ProtectedShell>
       <ControlPanel
+        breadcrumbActions={!isFormOpen && <ContactDataMenu contacts={filtered} reload={loadPartners} />}
         breadcrumbs={[
           {
             label: 'Danh bạ',
@@ -379,7 +381,7 @@ export default function ContactsPage() {
                       setForm({ ...form, isCompany: e.target.checked })
                     }
                   />
-                  Là công ty
+                  Công ty
                 </label>
                 <label className="flex items-center gap-1.5">
                   <input
@@ -400,6 +402,16 @@ export default function ContactsPage() {
                     }
                   />
                   Nhà cung cấp
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={form.isEmployee}
+                    onChange={(e) =>
+                      setForm({ ...form, isEmployee: e.target.checked })
+                    }
+                  />
+                  Nhân viên
                 </label>
               </div>
               <div>
@@ -573,3 +585,5 @@ export default function ContactsPage() {
     </ProtectedShell>
   );
 }
+
+

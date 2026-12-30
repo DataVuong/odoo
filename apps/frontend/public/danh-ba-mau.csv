@@ -1,0 +1,16 @@
+﻿Tên,Email,Số điện thoại,Mã số thuế,Địa chỉ,Thành phố,Quốc gia,Công ty,Khách hàng,Nhà cung cấp,Nhân viên
+Nguyễn Minh Anh,anh@example.com,0900000001,,12 Phố Hoa,Hà Nội,VN,0,1,0,0
+Trần Nhật Nam,nam@example.com,0900000002,,14 Đường Mây,Đà Nẵng,VN,0,1,0,0
+Lê Thu Hà,ha@example.com,0900000003,,16 Đường Hoa,Cần Thơ,VN,0,1,0,0
+Phạm Bảo An,an@example.com,0900000004,,18 Đường Mây,Hải Phòng,VN,0,1,0,0
+Võ Thanh Mai,mai@example.com,0900000005,,20 Đường Hoa,Huế,VN,0,1,0,0
+Công ty Mẫu An Bình,anbinh@example.com,0900000006,0100000006,22 Đường Mây,Hà Nội,VN,1,0,1,0
+Công ty Mẫu Đại Nam,dainam@example.com,0900000007,0100000007,24 Đường Hoa,Đà Nẵng,VN,1,0,1,0
+Công ty Mẫu Sao Mai,saomai@example.com,0900000008,0100000008,26 Đường Mây,Cần Thơ,VN,1,1,1,0
+Công ty Mẫu Minh Sơn,minhson@example.com,0900000009,0100000009,28 Đường Hoa,Huế,VN,1,1,0,0
+Công ty Mẫu Đông Hải,donghai@example.com,0900000010,0100000010,30 Đường Mây,Hải Phòng,VN,1,1,0,0
+Nguyễn Hoàng Long,long@example.com,0900000011,,32 Đường Mây,Hà Nội,VN,0,0,0,1
+Trần Ngọc Mai,mai.ngoc@example.com,0900000012,,34 Đường Hoa,Đà Nẵng,VN,0,0,0,1
+Lê Minh Quân,quan.minh@example.com,0900000013,,36 Đường Mây,Cần Thơ,VN,0,0,0,1
+Phạm Thu Trang,trang.thu@example.com,0900000014,,38 Đường Hoa,Hải Phòng,VN,0,0,0,1
+Võ Đức Anh,anh.duc@example.com,0900000015,,40 Đường Mây,Huế,VN,0,0,0,1

@@ -14,10 +14,14 @@ import {
   CreateCrmLostReasonSchema,
   CreateCrmStageSchema,
   CreateCrmTeamSchema,
+  TeamDetailsSchema,
   MarkCrmLeadLostSchema,
   MoveCrmLeadStageSchema,
   UpdateCrmLeadSchema,
+  UpdateCrmStageSchema,
   type CrmLeadDto,
+  type CrmAssigneeDto,
+  type CrmForecastColumn,
   type CrmLostReasonDto,
   type CrmStageDto,
   type CrmTeamDto,
@@ -29,6 +33,22 @@ import { CrmService } from './crm.service';
 @Controller('crm')
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
+
+  @Get('forecast')
+  @RequirePermission('crm.crm_lead.read')
+  forecast(
+    @Query('myOpportunities') mine?: string,
+    @Query('upcomingClosing') upcoming?: string,
+    @Query('search') search?: string,
+    @Query('monthsCount') months?: string,
+  ): Promise<CrmForecastColumn[]> {
+    if ((mine && !['true', 'false'].includes(mine)) || (upcoming && !['true', 'false'].includes(upcoming))) {
+      throw new BadRequestException('Invalid boolean filter');
+    }
+    const count = months === undefined ? 4 : Number(months);
+    if (!Number.isInteger(count) || count < 1 || count > 12) throw new BadRequestException('monthsCount must be 1–12');
+    return this.crmService.forecast({ myOpportunities: mine === 'true', upcomingClosing: upcoming === 'true', search: search?.trim(), monthsCount: count });
+  }
 
   @Get('stages')
   @RequirePermission('crm.crm_lead.read')
@@ -44,10 +64,36 @@ export class CrmController {
     return this.crmService.createStage(parsed.data);
   }
 
+  @Patch('stages/:id')
+  @RequirePermission('crm.crm_lead.write')
+  updateStage(@Param('id') id: string, @Body() body: unknown): Promise<CrmStageDto> {
+    const parsed = UpdateCrmStageSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.crmService.updateStage(id, parsed.data);
+  }
+
+  @Delete('stages/:id')
+  @RequirePermission('crm.crm_lead.write')
+  deleteStage(@Param('id') id: string): Promise<{ id: string }> {
+    return this.crmService.deleteStage(id);
+  }
+
   @Get('teams')
   @RequirePermission('crm.crm_lead.read')
   listTeams(): Promise<CrmTeamDto[]> {
     return this.crmService.listTeams();
+  }
+
+  @Get('assignees')
+  @RequirePermission('crm.crm_lead.read')
+  listAssignees(): Promise<CrmAssigneeDto[]> {
+    return this.crmService.listAssignees();
+  }
+
+  @Get('team-members')
+  @RequirePermission('crm.crm_lead.read')
+  listTeamMembers(): Promise<CrmAssigneeDto[]> {
+    return this.crmService.listTeamMembers();
   }
 
   @Post('teams')
@@ -56,6 +102,14 @@ export class CrmController {
     const parsed = CreateCrmTeamSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.crmService.createTeam(parsed.data);
+  }
+
+  @Patch('teams/:id')
+  @RequirePermission('crm.crm_lead.write')
+  updateTeam(@Param('id') id: string, @Body() body: unknown) {
+    const parsed = TeamDetailsSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Thông tin bộ phận không hợp lệ.');
+    return this.crmService.updateTeam(id, parsed.data);
   }
 
   @Get('lost-reasons')
@@ -92,6 +146,18 @@ export class CrmController {
     });
   }
 
+  @Get('leads/archived')
+  @RequirePermission('crm.crm_lead.read')
+  archivedLeads(): Promise<CrmLeadDto[]> {
+    return this.crmService.archivedLeads();
+  }
+
+  @Delete('leads/archived/:id')
+  @RequirePermission('crm.crm_lead.delete')
+  deleteArchivedLead(@Param('id') id: string, @Query('includeHistory') includeHistory?: string): Promise<{ id: string }> {
+    return this.crmService.deleteArchivedLead(id, includeHistory === 'true');
+  }
+
   @Get('leads/:id')
   @RequirePermission('crm.crm_lead.read')
   getLeadById(@Param('id') id: string): Promise<CrmLeadDto> {
@@ -104,6 +170,23 @@ export class CrmController {
     const parsed = CreateCrmLeadSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.crmService.createLead(parsed.data);
+  }
+
+  @Post('import/preview')
+  @RequirePermission('crm.crm_lead.create')
+  previewImport(@Body() body: { fileName?: string; content?: string }) {
+    if (!body?.fileName || !body.content) throw new BadRequestException('Thiếu tệp nhập.');
+    return this.crmService.previewImport(body.fileName, body.content);
+  }
+
+  @Post('import')
+  @RequirePermission('crm.crm_lead.create')
+  async importLeads(@Body() body: unknown) {
+    if (!Array.isArray(body) || !body.length || body.length > 1000) throw new BadRequestException('Số dòng không hợp lệ.');
+    const rows = body.map((row) => CreateCrmLeadSchema.safeParse(row));
+    if (rows.some((row) => !row.success)) throw new BadRequestException('Có dòng dữ liệu không hợp lệ.');
+    for (const row of rows) if (row.success) await this.crmService.createLead(row.data);
+    return { imported: rows.length };
   }
 
   @Patch('leads/:id')

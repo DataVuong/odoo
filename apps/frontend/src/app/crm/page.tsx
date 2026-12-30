@@ -2,16 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   CreateCrmLeadSchema,
+  type CrmAssigneeDto,
   type CrmLeadDto,
   type CrmLostReasonDto,
   type CrmStageDto,
   type CrmTeamDto,
   type PartnerDto,
 } from '@erp/shared';
-import { FileText, Mail, Phone, Star, Trophy, XCircle } from 'lucide-react';
+import { Mail, Phone, Star, Trophy, XCircle } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -22,16 +24,76 @@ import {
   type KanbanColumn,
 } from '@/components/views';
 import { apiFetch, ApiError } from '@/lib/api-client';
+import { StageMenu } from './stage-menu';
+import { CrmDataMenu } from './data-menu';
 
 function formatVnd(amount: number): string {
   return `${Math.round(amount).toLocaleString('vi-VN')} ₫`;
 }
 
+function QuickOpportunity({ partners, close, save }: {
+  partners: PartnerDto[];
+  close: () => void;
+  save: (data: { name: string; partnerId: string | null; contactName: string | null; email: string | null; phone: string | null; expectedRevenue: number; priority: number }) => Promise<boolean>;
+}) {
+  const [partnerId, setPartnerId] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inputClass = 'w-full rounded border border-slate-300 px-2 py-1.5 text-xs';
+  return (
+    <form className="mb-2.5 space-y-2 rounded-lg border border-slate-300 bg-white p-3 shadow-sm" onSubmit={async (e) => {
+      e.preventDefault();
+      if (!name.trim()) return;
+      setBusy(true);
+      setError('');
+      const partner = partners.find((p) => p.id === partnerId);
+      const ok = await save({ name: name.trim(), partnerId: partnerId || null, contactName: partner?.name ?? null, email: email.trim() || null, phone: phone.trim() || null, expectedRevenue: Number(amount) || 0, priority: 1 });
+      setBusy(false);
+      if (ok) close();
+      else setError('Không thể thêm cơ hội. Kiểm tra thông tin và thử lại.');
+    }}>
+      <label className="block text-xs">Liên hệ
+        <select className={inputClass} value={partnerId} onChange={(e) => {
+          const p = partners.find((item) => item.id === e.target.value);
+          setPartnerId(e.target.value);
+          setEmail(p?.email ?? '');
+          setPhone(p?.phone ?? '');
+        }}>
+          <option value="">Chọn liên hệ</option>
+          {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <input autoFocus required placeholder="Tên cơ hội..." className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+      <input type="email" placeholder="Email liên hệ" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input type="tel" placeholder="Số điện thoại" className={inputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <div className="flex items-center gap-2">
+        <input type="number" min={0} placeholder="Số tiền (₫)" className={inputClass} value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <button disabled={busy} className="rounded bg-[#714b67] px-3 py-1 text-xs font-semibold text-white">Thêm</button>
+        <button type="button" onClick={close} className="px-2 text-xs">Hủy</button>
+      </div>
+    </form>
+  );
+}
+
 export default function CrmPage() {
+  const [foldedStages, setFoldedStages] = useState<string[]>([]);
+  const [newStageOpen, setNewStageOpen] = useState(false);
+  const [newStageName, setNewStageName] = useState('');
+  const [newStageProbability, setNewStageProbability] = useState('10');
+  const [stageError, setStageError] = useState('');
+  const [stageSaving, setStageSaving] = useState(false);
   const router = useRouter();
   const [stages, setStages] = useState<CrmStageDto[]>([]);
   const [teams, setTeams] = useState<CrmTeamDto[]>([]);
   const [lostReasons, setLostReasons] = useState<CrmLostReasonDto[]>([]);
+  const [assignees, setAssignees] = useState<CrmAssigneeDto[]>([]);
   const [partners, setPartners] = useState<PartnerDto[]>([]);
   const [leads, setLeads] = useState<CrmLeadDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,6 +115,7 @@ export default function CrmPage() {
     type: 'opportunity' as 'lead' | 'opportunity',
     stageId: '',
     teamId: '',
+    assigneeId: '',
     partnerId: '',
     contactName: '',
     email: '',
@@ -67,17 +130,19 @@ export default function CrmPage() {
     setLoading(true);
     setError(null);
     try {
-      const [stageList, teamList, reasonList, partnerList, leadList] =
+      const [stageList, teamList, reasonList, assigneeList, partnerList, leadList] =
         await Promise.all([
           apiFetch<CrmStageDto[]>('/crm/stages'),
           apiFetch<CrmTeamDto[]>('/crm/teams'),
           apiFetch<CrmLostReasonDto[]>('/crm/lost-reasons'),
+          apiFetch<CrmAssigneeDto[]>('/crm/assignees').catch(() => []),
           apiFetch<PartnerDto[]>('/contacts').catch(() => []),
           apiFetch<CrmLeadDto[]>('/crm/leads'),
         ]);
       setStages(stageList);
       setTeams(teamList);
       setLostReasons(reasonList);
+      setAssignees(assigneeList);
       setPartners(partnerList);
       setLeads(leadList);
     } catch (err) {
@@ -135,6 +200,7 @@ export default function CrmPage() {
       type: 'opportunity',
       stageId: stage?.id ?? '',
       teamId: teams[0]?.id ?? '',
+      assigneeId: '',
       partnerId: '',
       contactName: '',
       email: '',
@@ -155,6 +221,7 @@ export default function CrmPage() {
       type: lead.type,
       stageId: lead.stageId ?? '',
       teamId: lead.teamId ?? '',
+      assigneeId: lead.assigneeId ?? '',
       partnerId: lead.partnerId ?? '',
       contactName: lead.contactName ?? '',
       email: lead.email ?? '',
@@ -173,6 +240,7 @@ export default function CrmPage() {
       type: form.type,
       stageId: form.stageId || null,
       teamId: form.teamId || null,
+      assigneeId: form.assigneeId || null,
       partnerId: form.partnerId || null,
       contactName: form.contactName.trim() || null,
       email: form.email.trim() || null,
@@ -350,6 +418,8 @@ export default function CrmPage() {
   return (
     <ProtectedShell>
       <ControlPanel
+        breadcrumbActions={!isFormOpen ? <CrmDataMenu leads={filtered} reload={loadAll} /> : undefined}
+        extraActions={<Link href="/crm/archived" className="rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#714b67]">Đã lưu trữ</Link>}
         breadcrumbs={[
           {
             label: 'CRM Pipeline',
@@ -398,19 +468,6 @@ export default function CrmPage() {
           }
           statuses={stages.map((s) => ({ id: s.id, label: s.name }))}
           activeStatus={form.stageId}
-          smartButtons={
-            selected
-              ? [
-                  {
-                    label: 'Báo giá',
-                    value: selected.quotationCount ?? 0,
-                    icon: <FileText className="h-4 w-4 text-[#714b67]" />,
-                    onClick: () =>
-                      router.push(`/sales?opportunityId=${selected.id}`),
-                  },
-                ]
-              : []
-          }
           actions={[
             {
               label: saving ? 'Đang lưu...' : 'Lưu',
@@ -543,86 +600,40 @@ export default function CrmPage() {
           }
           rightFields={
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Giai đoạn
-                  </label>
-                  <select
-                    value={form.stageId}
-                    onChange={(e) => setForm({ ...form, stageId: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  >
-                    {stages.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Đội ngũ bán hàng
-                  </label>
-                  <select
-                    value={form.teamId}
-                    onChange={(e) => setForm({ ...form, teamId: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  >
-                    <option value="">-- Chọn đội ngũ --</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Email liên hệ
-                  </label>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Điện thoại
-                  </label>
-                  <input
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Giai đoạn
+                </label>
+                <select
+                  value={form.stageId}
+                  onChange={(e) => setForm({ ...form, stageId: e.target.value })}
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  {stages.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Mức ưu tiên
+                  Nhân viên phụ trách
                 </label>
-                <div className="flex items-center gap-1 pt-1">
-                  {[1, 2, 3].map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setForm({ ...form, priority: p })}
-                      className="p-0.5"
-                    >
-                      <Star
-                        className={`h-5 w-5 ${
-                          p <= form.priority
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-slate-300'
-                        }`}
-                      />
-                    </button>
+                <select
+                  value={form.assigneeId}
+                  onChange={(e) =>
+                    setForm({ ...form, assigneeId: e.target.value })
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="">-- Chưa phân công --</option>
+                  {assignees.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName} ({u.email})
+                    </option>
                   ))}
-                </div>
+                </select>
               </div>
             </div>
           }
@@ -652,10 +663,36 @@ export default function CrmPage() {
       ) : viewMode === 'kanban' ? (
         <KanbanBoardView
           columns={kanbanColumns}
+          onAddColumn={() => { setNewStageName(''); setNewStageProbability('10'); setStageError(''); setNewStageOpen(true); }}
+          foldedColumns={foldedStages}
+          onUnfold={(id) => setFoldedStages((old) => old.filter((x) => x !== id))}
+          renderColumnActions={(id) => {
+            const stage = stages.find((s) => s.id === id);
+            return stage ? <StageMenu stage={stage} teams={teams} assignees={assignees} reload={loadAll}
+              fold={() => setFoldedStages((old) => [...old, id])} /> : null;
+          }}
           getAmount={(item) => item.expectedRevenue}
           formatAmount={formatVnd}
           onMoveCard={(itemId, toCol) => void handleMoveCard(itemId, toCol)}
           onQuickAdd={(colId, title) => void handleQuickAdd(colId, title)}
+          renderQuickAdd={(stageId, close) => (
+            <QuickOpportunity partners={partners} close={close} save={async (data) => {
+              try {
+                const parsed = CreateCrmLeadSchema.safeParse({
+                  ...data, type: 'opportunity', stageId, teamId: teams[0]?.id ?? null,
+                });
+                if (!parsed.success) return false;
+                await apiFetch<CrmLeadDto>('/crm/leads', {
+                  method: 'POST',
+                  body: JSON.stringify(parsed.data),
+                });
+                await loadAll();
+                return true;
+              } catch {
+                return false;
+              }
+            }} />
+          )}
           onCardClick={openEdit}
           renderCard={(item) => (
             <div className="space-y-1.5">
@@ -764,6 +801,28 @@ export default function CrmPage() {
           </div>
         </div>
       )}
+      {newStageOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <form role="dialog" aria-modal="true" className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 shadow-xl" onSubmit={async (e) => {
+          e.preventDefault();
+          if (!newStageName.trim()) return;
+          setStageSaving(true); setStageError('');
+          try {
+            await apiFetch('/crm/stages', { method: 'POST', body: JSON.stringify({
+              name: newStageName.trim(), defaultProbability: Number(newStageProbability),
+              sequence: Math.max(0, ...stages.map((s) => s.sequence)) + 10,
+            }) });
+            setNewStageOpen(false); await loadAll();
+          } catch (err) { setStageError(err instanceof ApiError ? err.message : 'Không thêm được giai đoạn.'); }
+          finally { setStageSaving(false); }
+        }}>
+          <h2 className="font-semibold">Thêm giai đoạn</h2>
+          <label className="block text-sm">Tên giai đoạn<input autoFocus required value={newStageName} onChange={(e) => setNewStageName(e.target.value)} className="mt-1 w-full rounded border p-2" /></label>
+          <label className="block text-sm">Xác suất mặc định (%)<input type="number" min={0} max={100} required value={newStageProbability} onChange={(e) => setNewStageProbability(e.target.value)} className="mt-1 w-full rounded border p-2" /></label>
+          {stageError && <p className="text-sm text-rose-700">{stageError}</p>}
+          <div className="flex gap-2"><button disabled={stageSaving} className="rounded bg-[#714b67] px-3 py-2 text-sm text-white">Thêm</button>
+            <button type="button" onClick={() => setNewStageOpen(false)} className="rounded border px-3 py-2 text-sm">Hủy</button></div>
+        </form>
+      </div>}
     </ProtectedShell>
   );
 }

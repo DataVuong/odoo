@@ -6,8 +6,10 @@ import {
   CreateTaxSchema,
   UpdateCompanySchema,
   type CompanyDto,
+  type CompanyUserDto,
   type CurrencyDto,
   type PartnerDto,
+  type PermissionDto,
   type RoleDto,
   type SequenceDto,
   type TaxDto,
@@ -15,12 +17,15 @@ import {
 import { RotateCcw } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import { apiFetch, ApiError } from '@/lib/api-client';
+import { RbacPanel } from './rbac-panel';
 
 function SettingsPageContent() {
   const searchParams = useSearchParams();
   const [company, setCompany] = useState<CompanyDto | null>(null);
   const [taxes, setTaxes] = useState<TaxDto[]>([]);
   const [roles, setRoles] = useState<RoleDto[]>([]);
+  const [permissions, setPermissions] = useState<PermissionDto[]>([]);
+  const [users, setUsers] = useState<CompanyUserDto[]>([]);
   const [sequences, setSequences] = useState<SequenceDto[]>([]);
   const [archivedContacts, setArchivedContacts] = useState<PartnerDto[]>([]);
   const [tab, setTab] = useState<'company' | 'taxes' | 'sequences' | 'archive'>(
@@ -134,11 +139,13 @@ function SettingsPageContent() {
 
   const loadSettings = useCallback(async () => {
     try {
-      const [comp, taxList, roleList, seqList, archList] =
+      const [comp, taxList, roleList, permList, userList, seqList, archList] =
         await Promise.all([
           apiFetch<CompanyDto>('/settings/company'),
           apiFetch<TaxDto[]>('/settings/taxes'),
           apiFetch<RoleDto[]>('/settings/roles'),
+          apiFetch<PermissionDto[]>('/settings/permissions').catch(() => []),
+          apiFetch<CompanyUserDto[]>('/settings/users').catch(() => []),
           apiFetch<SequenceDto[]>('/settings/sequences'),
           apiFetch<PartnerDto[]>('/contacts?archived=true').catch(() => []),
         ]);
@@ -146,6 +153,8 @@ function SettingsPageContent() {
       setCompanyName(comp.name);
       setTaxes(taxList);
       setRoles(roleList);
+      setPermissions(permList);
+      setUsers(userList);
       setSequences(seqList);
       setArchivedContacts(archList);
     } catch (err) {
@@ -478,47 +487,14 @@ function SettingsPageContent() {
         )}
 
         {tab === 'sequences' && (
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-3 text-sm font-semibold text-slate-900">
-                Vai trò RBAC
-              </h2>
-              <ul className="space-y-2 text-xs">
-                {roles.map((r) => (
-                  <li
-                    key={r.id}
-                    className="rounded border border-slate-100 px-3 py-2"
-                  >
-                    <div className="font-semibold">{r.name}</div>
-                    <div className="mt-1 text-slate-500">
-                      Quyền: {r.permissions.join(', ')}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <h2 className="mb-3 text-sm font-semibold text-slate-900">
-                Bộ đếm chứng từ (ir_sequences)
-              </h2>
-              <ul className="space-y-2 text-xs">
-                {sequences.map((s) => (
-                  <li
-                    key={s.id}
-                    className="flex justify-between rounded border border-slate-100 px-3 py-2"
-                  >
-                    <div>
-                      <div className="font-semibold">{s.name}</div>
-                      <div className="text-slate-500">{s.prefix}</div>
-                    </div>
-                    <span className="font-mono text-[#714b67]">
-                      Next: {s.nextNumber}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+          <RbacPanel
+            roles={roles}
+            permissions={permissions}
+            users={users}
+            sequences={sequences}
+            onReload={loadSettings}
+            onMessage={setMessage}
+          />
         )}
 
         {tab === 'archive' && (

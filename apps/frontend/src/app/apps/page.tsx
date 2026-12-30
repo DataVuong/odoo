@@ -133,11 +133,11 @@ export default function AppsSwitcherPage() {
               href="/apps/store"
               className="group flex flex-col items-center gap-2.5 rounded-2xl p-4 transition hover:bg-white hover:shadow-xs"
             >
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-dashed border-[#714b67]/40 bg-[#714b67]/5 text-[#714b67] transition group-hover:scale-105">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700 shadow-sm transition group-hover:scale-105">
                 <Store className="h-8 w-8" />
               </div>
               <div className="text-center">
-                <div className="text-sm font-semibold text-[#714b67]">
+                <div className="text-sm font-semibold text-slate-800">
                   Cửa hàng Ứng dụng
                 </div>
                 <div className="text-[11px] text-slate-500">Cài / Gỡ module</div>

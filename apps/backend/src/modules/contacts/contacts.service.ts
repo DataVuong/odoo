@@ -69,6 +69,14 @@ export class ContactsService {
     return this.toDto(row);
   }
 
+  importContacts(rows: Omit<CreatePartnerInput, 'parentId' | 'addresses' | 'customFields'>[]) {
+    const companyId = this.requireCompanyId();
+    const userId = this.requestContext.getUserId() ?? null;
+    return this.prisma.resPartner.createMany({
+      data: rows.map(row => ({ ...row, companyId, createdBy: userId, updatedBy: userId })),
+    });
+  }
+
   async create(input: CreatePartnerInput): Promise<PartnerDto> {
     const companyId = this.requireCompanyId();
     const userId = this.requestContext.getUserId();

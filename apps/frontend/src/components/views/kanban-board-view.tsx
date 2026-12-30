@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Plus } from 'lucide-react';
+import { Plus, ChevronsRight } from 'lucide-react';
 
 export interface KanbanColumn<T> {
   id: string;
@@ -85,6 +85,11 @@ export interface KanbanBoardViewProps<T extends { id: string }> {
   renderCard: (item: T) => React.ReactNode;
   onMoveCard: (itemId: string, toColumnId: string) => void;
   onQuickAdd?: (columnId: string, title: string) => void;
+  renderQuickAdd?: (columnId: string, close: () => void) => React.ReactNode;
+  renderColumnActions?: (columnId: string) => React.ReactNode;
+  foldedColumns?: string[];
+  onUnfold?: (columnId: string) => void;
+  onAddColumn?: () => void;
   onCardClick?: (item: T) => void;
 }
 
@@ -156,6 +161,11 @@ export function KanbanBoardView<T extends { id: string }>({
   renderCard,
   onMoveCard,
   onQuickAdd,
+  renderQuickAdd,
+  renderColumnActions,
+  foldedColumns = [],
+  onUnfold,
+  onAddColumn,
   onCardClick,
 }: KanbanBoardViewProps<T>) {
   const sensors = useSensors(
@@ -196,6 +206,12 @@ export function KanbanBoardView<T extends { id: string }>({
           const total = getAmount
             ? col.items.reduce((acc, item) => acc + getAmount(item), 0)
             : null;
+          if (foldedColumns.includes(col.id)) return (
+            <button key={col.id} type="button" onClick={() => onUnfold?.(col.id)} title="Mở rộng giai đoạn"
+              className="self-start rounded-lg border border-slate-300 bg-white p-3 text-xs font-semibold" style={{ writingMode: 'vertical-rl' }}>
+              {col.title} · {col.items.length}
+            </button>
+          );
           return (
             <DroppableColumn
               key={col.id}
@@ -222,7 +238,9 @@ export function KanbanBoardView<T extends { id: string }>({
                     </div>
                   )}
                 </div>
-                {onQuickAdd && (
+                <div className="flex items-center gap-1">
+                {renderColumnActions?.(col.id)}
+                {(onQuickAdd || renderQuickAdd) && (
                   <button
                     type="button"
                     onClick={() => setAddingCol(col.id)}
@@ -232,9 +250,11 @@ export function KanbanBoardView<T extends { id: string }>({
                     <Plus className="h-4 w-4" />
                   </button>
                 )}
+                </div>
               </div>
 
-              {addingCol === col.id && (
+              {addingCol === col.id && renderQuickAdd && renderQuickAdd(col.id, () => setAddingCol(null))}
+              {addingCol === col.id && !renderQuickAdd && (
                 <div className="mb-2.5 rounded-lg border border-slate-300 bg-white p-2 shadow-sm">
                   <input
                     autoFocus
@@ -282,6 +302,10 @@ export function KanbanBoardView<T extends { id: string }>({
             </DroppableColumn>
           );
         })}
+        {onAddColumn && <button type="button" title="Thêm giai đoạn" aria-label="Thêm giai đoạn" onClick={onAddColumn}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#714b67] hover:bg-slate-100">
+          <ChevronsRight className="h-5 w-5" />
+        </button>}
       </div>
     </DndContext>
   );

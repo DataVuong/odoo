@@ -45,6 +45,7 @@ export interface ControlPanelProps {
   onViewModeChange: (mode: ErpViewMode) => void;
   enabledViews?: ErpViewMode[];
   extraActions?: React.ReactNode;
+  breadcrumbActions?: React.ReactNode;
 }
 
 const VIEW_META: Record<
@@ -76,6 +77,7 @@ export function ControlPanel({
   onViewModeChange,
   enabledViews = ['list', 'kanban', 'calendar', 'pivot', 'graph'],
   extraActions,
+  breadcrumbActions,
 }: ControlPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -112,6 +114,7 @@ export function ControlPanel({
               </React.Fragment>
             ))}
           </nav>
+          {breadcrumbActions}
         </div>
 
         {/* Middle: Search Bar with Filter / Group By / Favorites */}

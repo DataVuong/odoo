@@ -7,6 +7,9 @@ model CrmStage {
   sequence           Int      @default(10)
   defaultProbability Float    @default(10)
   isWon              Boolean  @default(false)
+  guidance           String?
+  teamIds            String[] @default([]) @db.Uuid
+  automation         Json     @default("{}")
   isArchived         Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -19,6 +22,9 @@ model CrmStage {
 }
 
 model CrmTeam {
+  emailAlias String?
+  emailPolicy String @default("everyone")
+  memberIds String[] @default([]) @db.Uuid
   id         String   @id @default(uuid()) @db.Uuid
   companyId  String   @db.Uuid
   name       String
@@ -63,6 +69,7 @@ model CrmLead {
   email           String?
   phone           String?
   expectedRevenue Float    @default(0)
+  expectedClosing DateTime?
   probability     Float    @default(10)
   priority        Int      @default(1)
   lostReasonId    String?  @db.Uuid
@@ -84,6 +91,7 @@ model CrmLead {
   @@index([companyId, state, isArchived])
   @@index([companyId, stageId])
   @@index([companyId, teamId])
+  @@index([companyId, expectedClosing])
   @@map("crm_leads")
 }
 

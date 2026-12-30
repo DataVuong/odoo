@@ -16,6 +16,7 @@ import {
 } from '@erp/shared';
 import { RequireModule, RequirePermission } from '../../core/rbac/decorators';
 import { ContactsService } from './contacts.service';
+import { previewContacts } from './contact-import';
 
 @RequireModule('contacts')
 @Controller('contacts')
@@ -44,6 +45,21 @@ export class ContactsController {
   @RequirePermission('contacts.res_partner.read')
   async getById(@Param('id') id: string): Promise<PartnerDto> {
     return this.contactsService.getById(id);
+  }
+
+  @Post('import/preview')
+  @RequirePermission('contacts.res_partner.create')
+  preview(@Body() body: { fileName: string; content: string }) {
+    return previewContacts(body);
+  }
+
+  @Post('import')
+  @RequirePermission('contacts.res_partner.create')
+  importContacts(@Body() body: unknown) {
+    const result = CreatePartnerSchema.omit({parentId:true, addresses:true, customFields:true})
+      .array().min(1).max(1000).safeParse(body);
+    if (!result.success) throw new BadRequestException('Danh bạ không hợp lệ.');
+    return this.contactsService.importContacts(result.data);
   }
 
   @Post()

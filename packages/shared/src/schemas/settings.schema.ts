@@ -88,3 +88,44 @@ export interface SequenceDto {
   nextNumber: number;
   step: number;
 }
+
+export const CreateRoleSchema = z.object({
+  name: z.string().trim().min(1, 'Tên vai trò không được để trống'),
+  permissionCodes: z.array(z.string().min(1)).default([]),
+});
+export type CreateRoleInput = z.infer<typeof CreateRoleSchema>;
+
+export const UpdateRoleSchema = z.object({
+  name: z.string().trim().min(1, 'Tên vai trò không được để trống').optional(),
+  permissionCodes: z.array(z.string().min(1)).optional(),
+});
+export type UpdateRoleInput = z.infer<typeof UpdateRoleSchema>;
+
+export const SetUserRolesSchema = z.object({
+  roleIds: z.array(z.string().uuid()),
+});
+export type SetUserRolesInput = z.infer<typeof SetUserRolesSchema>;
+
+export const CreateCompanyUserSchema = z.object({
+  fullName: z.string().trim().min(1, 'Họ tên không được để trống'),
+  email: z.string().trim().email('Email không hợp lệ').toLowerCase(),
+  password: z.string().min(6, 'Mật khẩu tối thiểu 6 ký tự'),
+  roleIds: z.array(z.string().uuid()).default([]),
+});
+export type CreateCompanyUserInput = z.infer<typeof CreateCompanyUserSchema>;
+
+export interface PermissionDto {
+  id: string;
+  code: string;
+  moduleKey: string;
+  modelName: string;
+  action: string;
+}
+
+export interface CompanyUserDto {
+  id: string;
+  fullName: string;
+  email: string;
+  isActive: boolean;
+  roles: Array<{ id: string; name: string }>;
+}

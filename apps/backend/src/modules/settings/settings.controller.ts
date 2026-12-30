@@ -2,19 +2,26 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Patch,
   Post,
   Param,
 } from '@nestjs/common';
 import {
+  CreateCompanyUserSchema,
   CreateCurrencySchema,
+  CreateRoleSchema,
   CreateSequenceSchema,
   CreateTaxSchema,
   SetTaxArchivedSchema,
+  SetUserRolesSchema,
   UpdateCompanySchema,
+  UpdateRoleSchema,
   type CompanyDto,
+  type CompanyUserDto,
   type CurrencyDto,
+  type PermissionDto,
   type RoleDto,
   type SequenceDto,
   type TaxDto,
@@ -47,6 +54,70 @@ export class SettingsController {
   @RequirePermission('settings.res_company.read')
   async listRoles(): Promise<RoleDto[]> {
     return this.settingsService.listRoles();
+  }
+
+  @Get('permissions')
+  @RequirePermission('settings.res_company.read')
+  async listPermissions(): Promise<PermissionDto[]> {
+    return this.settingsService.listPermissions();
+  }
+
+  @Post('roles')
+  @RequirePermission('settings.res_company.write')
+  async createRole(@Body() body: unknown): Promise<RoleDto> {
+    const parsed = CreateRoleSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.settingsService.createRole(parsed.data);
+  }
+
+  @Patch('roles/:id')
+  @RequirePermission('settings.res_company.write')
+  async updateRole(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<RoleDto> {
+    const parsed = UpdateRoleSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.settingsService.updateRole(id, parsed.data);
+  }
+
+  @Delete('roles/:id')
+  @RequirePermission('settings.res_company.write')
+  async deleteRole(@Param('id') id: string): Promise<{ id: string }> {
+    return this.settingsService.deleteRole(id);
+  }
+
+  @Get('users')
+  @RequirePermission('settings.res_company.read')
+  async listUsers(): Promise<CompanyUserDto[]> {
+    return this.settingsService.listUsers();
+  }
+
+  @Post('users')
+  @RequirePermission('settings.res_company.write')
+  async createUser(@Body() body: unknown): Promise<CompanyUserDto> {
+    const parsed = CreateCompanyUserSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.settingsService.createUser(parsed.data);
+  }
+
+  @Patch('users/:userId/roles')
+  @RequirePermission('settings.res_company.write')
+  async setUserRoles(
+    @Param('userId') userId: string,
+    @Body() body: unknown,
+  ): Promise<CompanyUserDto> {
+    const parsed = SetUserRolesSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.settingsService.setUserRoles(userId, parsed.data.roleIds);
   }
 
   @Get('taxes')

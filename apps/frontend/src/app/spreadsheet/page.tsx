@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { SpreadsheetWorkbookDto } from '@erp/shared';
 import { COMPANY_HEADER_DISPLAY } from '@erp/shared';
 import { Download, Plus, RefreshCw, Save, Table } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import { apiFetch, ApiError, getStoredTokens } from '@/lib/api-client';
 
@@ -60,7 +61,8 @@ export default function SpreadsheetPage() {
       );
       setWorkbooks(list);
       if (list.length > 0) {
-        const cur = list.find((w) => w.id === activeId) || list[0];
+        const requestedId = new URLSearchParams(window.location.search).get('workbook');
+        const cur = list.find((w) => w.id === (activeId || requestedId)) || list[0];
         selectWorkbook(cur);
       }
     } catch (err) {
@@ -128,6 +130,7 @@ export default function SpreadsheetPage() {
                 rows: rowsCount,
                 cols: colsCount,
                 cells,
+                charts: activeWb.sheets[0]?.charts,
               },
             ],
           }),
@@ -273,6 +276,20 @@ export default function SpreadsheetPage() {
 
       {/* Spreadsheet Grid */}
       <div className="flex-1 overflow-auto p-4 sm:p-6">
+        {activeWb?.sheets[0]?.charts?.map((chart, index) => {
+          const data = chart.categories.map((name, i) => Object.fromEntries([
+            ['name', name], ...chart.series.map((s, j) => ['s' + j, s.values[i] ?? 0]),
+          ]));
+          const axes = <><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><Tooltip /><Legend /></>;
+          return <div key={index} className="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+            <h2 className="mb-2 font-semibold">{chart.name}</h2>
+            <ResponsiveContainer width="100%" height={280}>
+              {chart.kind === 'bar' ? <BarChart data={data}>{axes}{chart.series.map((s, j) => <Bar key={j} dataKey={'s' + j} name={s.name} fill={['#459bff', '#e35d73', '#00bfa5'][j % 3]} />)}</BarChart>
+                : chart.kind === 'line' ? <LineChart data={data}>{axes}{chart.series.map((s, j) => <Line key={j} dataKey={'s' + j} name={s.name} stroke={['#459bff', '#e35d73', '#00bfa5'][j % 3]} />)}</LineChart>
+                : <PieChart><Tooltip /><Legend /><Pie data={data.map((d) => ({ ...d, value: chart.series.reduce((n, _, j) => n + Number(d['s' + j] ?? 0), 0) }))} dataKey="value" nameKey="name" fill="#714b67" /></PieChart>}
+            </ResponsiveContainer>
+          </div>;
+        })}
         <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-2xs">
           <table className="w-full border-collapse text-xs">
             <thead>

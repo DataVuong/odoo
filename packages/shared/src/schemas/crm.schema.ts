@@ -11,7 +11,17 @@ export const CreateCrmStageSchema = z.object({
   sequence: z.number().int().min(0).default(10),
   defaultProbability: z.number().min(0).max(100).default(10),
   isWon: z.boolean().default(false),
+  guidance: z.string().nullable().optional(),
+  teamIds: z.array(z.string().uuid()).default([]),
 });
+export const UpdateCrmStageSchema = CreateCrmStageSchema.partial().extend({
+  automation: z.object({
+    assigneeId: z.string().uuid().optional(),
+    activitySummary: z.string().trim().min(1).optional(),
+    activityDays: z.number().int().min(0).max(365).optional(),
+  }).optional(),
+});
+export type UpdateCrmStageInput = z.infer<typeof UpdateCrmStageSchema>;
 export type CreateCrmStageInput = z.infer<typeof CreateCrmStageSchema>;
 
 export const CreateCrmTeamSchema = z.object({
@@ -19,6 +29,14 @@ export const CreateCrmTeamSchema = z.object({
   leaderId: z.string().uuid().optional().nullable(),
 });
 export type CreateCrmTeamInput = z.infer<typeof CreateCrmTeamSchema>;
+export const TeamDetailsSchema = CreateCrmTeamSchema.extend({
+  name: z.string().trim().min(1),
+  leaderId: z.string().uuid().nullable(),
+  emailAlias: z.string().trim().email().nullable(),
+  emailPolicy: z.enum(['everyone', 'internal', 'members']),
+  memberIds: z.array(z.string().uuid()),
+});
+export type TeamDetails = z.infer<typeof TeamDetailsSchema>;
 
 export const CreateCrmLostReasonSchema = z.object({
   name: z.string().min(1),
@@ -36,6 +54,7 @@ export const CreateCrmLeadSchema = z.object({
   email: z.string().email().optional().nullable(),
   phone: z.string().optional().nullable(),
   expectedRevenue: z.number().nonnegative().default(0),
+  expectedClosing: z.string().datetime({ offset: true }).nullable().optional(),
   probability: z.number().min(0).max(100).optional(),
   priority: z.number().int().min(0).max(3).default(1),
   description: z.string().optional().nullable(),
@@ -66,9 +85,15 @@ export interface CrmStageDto {
   sequence: number;
   defaultProbability: number;
   isWon: boolean;
+  guidance?: string | null;
+  teamIds?: string[];
+  automation?: { assigneeId?: string; activitySummary?: string; activityDays?: number };
 }
 
 export interface CrmTeamDto {
+  emailAlias?: string | null;
+  emailPolicy?: string;
+  memberIds?: string[];
   id: string;
   companyId: string;
   name: string;
@@ -79,6 +104,13 @@ export interface CrmLostReasonDto {
   id: string;
   companyId: string;
   name: string;
+}
+
+export interface CrmAssigneeDto {
+  id: string;
+  fullName: string;
+  email: string;
+  avatarUrl?: string | null;
 }
 
 export interface CrmLeadDto {
@@ -96,6 +128,7 @@ export interface CrmLeadDto {
   email?: string | null;
   phone?: string | null;
   expectedRevenue: number;
+  expectedClosing?: string | null;
   probability: number;
   weightedRevenue: number;
   priority: number;
@@ -108,4 +141,11 @@ export interface CrmLeadDto {
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CrmForecastColumn {
+  key: string;
+  label: string;
+  total: number;
+  opportunities: CrmLeadDto[];
 }
