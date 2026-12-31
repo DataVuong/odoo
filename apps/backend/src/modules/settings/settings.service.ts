@@ -321,8 +321,34 @@ export class SettingsService {
     await this.prisma.$transaction(async (tx) => {
       const companyRoles = await tx.role.findMany({
         where: { companyId },
-        select: { id: true },
+        select: { id: true, name: true },
       });
+      const adminRoleIds = companyRoles
+        .filter((r) => r.name.toLowerCase() === 'administrator')
+        .map((r) => r.id);
+      if (adminRoleIds.length > 0) {
+        const userHasAdmin = await tx.userRole.findFirst({
+          where: { userId, roleId: { in: adminRoleIds } },
+        });
+        const keepsAdmin = validRoles.some((r) => adminRoleIds.includes(r.id));
+        if (userHasAdmin && !keepsAdmin) {
+          const activeAdminCount = await tx.userRole.count({
+            where: {
+              roleId: { in: adminRoleIds },
+              user: {
+                isActive: true,
+                isArchived: false,
+                companies: { some: { companyId } },
+              },
+            },
+          });
+          if (activeAdminCount <= 1) {
+            throw new BadRequestException(
+              'Hệ thống phải có ít nhất 1 Administrator.',
+            );
+          }
+        }
+      }
       await tx.userRole.deleteMany({
         where: {
           userId,

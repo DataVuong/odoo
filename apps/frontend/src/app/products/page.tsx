@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   CreateProductCategorySchema,
@@ -21,6 +22,7 @@ import {
   type ErpViewMode,
 } from '@/components/views';
 import { apiFetch, ApiError } from '@/lib/api-client';
+import { ProductDataMenu } from './data-menu';
 
 const TYPE_LABELS: Record<ProductType, string> = {
   storable: 'Hàng lưu kho',
@@ -31,18 +33,70 @@ const TYPE_LABELS: Record<ProductType, string> = {
 const formatVnd = (amount: number) =>
   `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)} ₫`;
 
-export default function ProductsPage() {
+function ProductsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlProductId = searchParams.get('id');
+  const urlIsNew = searchParams.get('new') === '1';
+  const urlView = searchParams.get('view') === 'kanban' ? 'kanban' : 'list';
+  const urlFiltersParam = searchParams.get('filters');
+
   const [products, setProducts] = useState<ProductTemplateDto[]>([]);
   const [uoms, setUoms] = useState<UomDto[]>([]);
   const [categories, setCategories] = useState<ProductCategoryDto[]>([]);
   const [saleTaxes, setSaleTaxes] = useState<TaxDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [viewMode, setViewMode] = useState<ErpViewMode>('list');
+  const [activeFilters, setActiveFilters] = useState<string[]>(() =>
+    urlFiltersParam ? urlFiltersParam.split(',').filter(Boolean) : [],
+  );
+  const [viewMode, setViewMode] = useState<ErpViewMode>(urlView);
   const [selected, setSelected] = useState<ProductTemplateDto | null>(null);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const syncUrl = useCallback(
+    (
+      next: {
+        id?: string | null;
+        isNew?: boolean;
+        view?: ErpViewMode;
+        filters?: string[];
+      },
+      mode: 'push' | 'replace' = 'push',
+    ) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next.id !== undefined) {
+        if (next.id) {
+          params.set('id', next.id);
+          params.delete('new');
+        } else {
+          params.delete('id');
+        }
+      }
+      if (next.isNew !== undefined) {
+        if (next.isNew) {
+          params.set('new', '1');
+          params.delete('id');
+        } else {
+          params.delete('new');
+        }
+      }
+      if (next.view !== undefined) {
+        if (next.view === 'list') params.delete('view');
+        else params.set('view', next.view);
+      }
+      if (next.filters !== undefined) {
+        if (next.filters.length === 0) params.delete('filters');
+        else params.set('filters', next.filters.join(','));
+      }
+      const qs = params.toString();
+      const target = qs ? `/products?${qs}` : '/products';
+      if (mode === 'replace') router.replace(target, { scroll: false });
+      else router.push(target, { scroll: false });
+    },
+    [router, searchParams],
+  );
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -122,43 +176,77 @@ export default function ProductsPage() {
     };
   }, [form.listPrice, form.standardCost, form.defaultTaxIds, saleTaxes]);
 
-  const openNew = () => {
-    setSelected(null);
-    setCreating(true);
-    setFieldErrors({});
-    setError(null);
-    setForm({
-      name: '',
-      productType: 'storable',
-      uomId: uoms[0]?.id ?? '',
-      categoryId: categories[0]?.id ?? '',
-      sku: '',
-      barcode: '',
-      listPrice: '',
-      standardCost: '',
-      description: '',
-      defaultTaxIds: [],
-    });
-  };
+  const openNew = useCallback(
+    (updateUrl = true) => {
+      setSelected(null);
+      setCreating(true);
+      setFieldErrors({});
+      setError(null);
+      setForm({
+        name: '',
+        productType: 'storable',
+        uomId: uoms[0]?.id ?? '',
+        categoryId: categories[0]?.id ?? '',
+        sku: '',
+        barcode: '',
+        listPrice: '',
+        standardCost: '',
+        description: '',
+        defaultTaxIds: [],
+      });
+      if (updateUrl) syncUrl({ isNew: true, id: null });
+    },
+    [uoms, categories, syncUrl],
+  );
 
-  const openEdit = (p: ProductTemplateDto) => {
-    setCreating(false);
-    setSelected(p);
-    setFieldErrors({});
-    setError(null);
-    setForm({
-      name: p.name,
-      productType: p.productType,
-      uomId: p.uomId,
-      categoryId: p.categoryId ?? '',
-      sku: p.sku ?? '',
-      barcode: p.barcode ?? '',
-      listPrice: String(p.listPrice),
-      standardCost: String(p.standardCost),
-      description: p.description ?? '',
-      defaultTaxIds: p.defaultTaxIds,
-    });
-  };
+  const openEdit = useCallback(
+    (p: ProductTemplateDto, updateUrl = true) => {
+      setCreating(false);
+      setSelected(p);
+      setFieldErrors({});
+      setError(null);
+      setForm({
+        name: p.name,
+        productType: p.productType,
+        uomId: p.uomId,
+        categoryId: p.categoryId ?? '',
+        sku: p.sku ?? '',
+        barcode: p.barcode ?? '',
+        listPrice: String(p.listPrice),
+        standardCost: String(p.standardCost),
+        description: p.description ?? '',
+        defaultTaxIds: p.defaultTaxIds,
+      });
+      if (updateUrl) syncUrl({ id: p.id, isNew: false });
+    },
+    [syncUrl],
+  );
+
+  useEffect(() => {
+    setViewMode(urlView);
+  }, [urlView]);
+
+  useEffect(() => {
+    setActiveFilters(
+      urlFiltersParam ? urlFiltersParam.split(',').filter(Boolean) : [],
+    );
+  }, [urlFiltersParam]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (urlProductId) {
+      const found = products.find((p) => p.id === urlProductId);
+      if (found && selected?.id !== found.id) {
+        openEdit(found, false);
+      }
+    } else if (urlIsNew) {
+      if (!creating) openNew(false);
+    } else if (selected || creating) {
+      setSelected(null);
+      setCreating(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, urlProductId, urlIsNew, products]);
 
   const handleCreateUom = async () => {
     setError(null);
@@ -279,6 +367,7 @@ export default function ProductsPage() {
         });
         setCreating(false);
         setSelected(created);
+        syncUrl({ id: created.id, isNew: false }, 'replace');
       }
       await loadAll();
     } catch (err) {
@@ -294,6 +383,7 @@ export default function ProductsPage() {
     try {
       await apiFetch(`/products/${selected.id}`, { method: 'DELETE' });
       setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lưu trữ thất bại.');
@@ -336,12 +426,23 @@ export default function ProductsPage() {
   return (
     <ProtectedShell>
       <ControlPanel
+        breadcrumbActions={
+          !isFormOpen ? (
+            <ProductDataMenu
+              products={filtered}
+              categories={categories}
+              uoms={uoms}
+              reload={loadAll}
+            />
+          ) : undefined
+        }
         breadcrumbs={[
           {
             label: 'Sản phẩm',
             onClick: () => {
               setSelected(null);
               setCreating(false);
+              syncUrl({ id: null, isNew: false });
             },
           },
           ...(isFormOpen
@@ -349,7 +450,7 @@ export default function ProductsPage() {
             : []),
         ]}
         newLabel="Mới"
-        onNew={openNew}
+        onNew={() => openNew()}
         searchQuery={search}
         onSearchChange={setSearch}
         filters={[
@@ -358,13 +459,18 @@ export default function ProductsPage() {
           { id: 'service', label: 'Dịch vụ' },
         ]}
         activeFilters={activeFilters}
-        onToggleFilter={(id) =>
-          setActiveFilters((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-          )
-        }
+        onToggleFilter={(id) => {
+          const next = activeFilters.includes(id)
+            ? activeFilters.filter((x) => x !== id)
+            : [...activeFilters, id];
+          setActiveFilters(next);
+          syncUrl({ filters: next }, 'replace');
+        }}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={(mode) => {
+          setViewMode(mode);
+          syncUrl({ view: mode }, 'replace');
+        }}
         enabledViews={isFormOpen ? [] : ['list', 'kanban']}
       />
 
@@ -401,6 +507,7 @@ export default function ProductsPage() {
               onClick: () => {
                 setSelected(null);
                 setCreating(false);
+                syncUrl({ id: null, isNew: false });
               },
             },
           ]}
@@ -739,10 +846,18 @@ export default function ProductsPage() {
             columns={columns}
             enableCsvExport
             csvFileName="products.csv"
-            onRowClick={openEdit}
+            onRowClick={(p) => openEdit(p)}
           />
         </div>
       )}
     </ProtectedShell>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ProductsPageContent />
+    </Suspense>
   );
 }

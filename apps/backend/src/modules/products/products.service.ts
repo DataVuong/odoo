@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   CreateProductCategoryInput,
   CreateProductTemplateInput,
@@ -14,6 +19,7 @@ import { Prisma } from '@prisma/client';
 import { ChatterService } from '../../core/chatter/chatter.service';
 import { RequestContextService } from '../../core/context/request-context.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
+import { previewProducts } from './product-import';
 
 @Injectable()
 export class ProductsService {
@@ -102,6 +108,96 @@ export class ProductsService {
     });
 
     return this.toTemplateDto(created);
+  }
+
+  async previewImport(body: { fileName: string; content: string }) {
+    const companyId = this.requireCompanyId();
+    const [uoms, categories, taxes] = await Promise.all([
+      this.prisma.uom.findMany({
+        where: { companyId, isArchived: false },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.productCategory.findMany({
+        where: { companyId, isArchived: false },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.accountTax.findMany({
+        where: { companyId, type: 'sale', isArchived: false },
+        select: { id: true, name: true, rate: true },
+      }),
+    ]);
+    return previewProducts(body, uoms, categories, taxes);
+  }
+
+  async importTemplates(
+    items: Array<CreateProductTemplateInput & { categoryName?: string | null }>,
+  ) {
+    const companyId = this.requireCompanyId();
+    const userId = this.requestContext.getUserId();
+    return this.prisma.$transaction(async (tx) => {
+      const existingCats = await tx.productCategory.findMany({
+        where: { companyId },
+        select: { id: true, name: true, isArchived: true },
+      });
+      const catCache = new Map(
+        existingCats.map((c) => [c.name.trim().toLowerCase(), c]),
+      );
+
+      const created = [];
+      for (const input of items) {
+        let categoryId = input.categoryId ?? null;
+        const newCatName = input.categoryName?.trim();
+        if (!categoryId && newCatName) {
+          const key = newCatName.toLowerCase();
+          const cached = catCache.get(key);
+          if (cached) {
+            if (cached.isArchived) {
+              await tx.productCategory.update({
+                where: { id: cached.id },
+                data: { isArchived: false },
+              });
+              cached.isArchived = false;
+            }
+            categoryId = cached.id;
+          } else {
+            const cat = await tx.productCategory.create({
+              data: { companyId, name: newCatName },
+            });
+            catCache.set(key, {
+              id: cat.id,
+              name: cat.name,
+              isArchived: false,
+            });
+            categoryId = cat.id;
+          }
+        }
+
+        created.push(
+          await tx.productTemplate.create({
+            data: {
+              companyId,
+              name: input.name,
+              productType: input.productType,
+              categoryId,
+              uomId: input.uomId,
+              listPrice: input.listPrice,
+              standardCost: input.standardCost,
+              defaultTaxIds: input.defaultTaxIds,
+              sku: input.sku ?? null,
+              barcode: input.barcode ?? null,
+              description: input.description ?? null,
+              customFields: input.customFields as Prisma.InputJsonValue,
+              createdBy: userId ?? null,
+              updatedBy: userId ?? null,
+            },
+            include: { variants: { where: { isArchived: false } } },
+          }),
+        );
+      }
+      return created.map((r) => this.toTemplateDto(r));
+    });
   }
 
   async updateTemplate(
@@ -238,6 +334,74 @@ export class ProductsService {
     };
   }
 
+  async updateCategory(
+    id: string,
+    input: Partial<CreateProductCategoryInput>,
+  ): Promise<ProductCategoryDto> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.productCategory.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy danh mục.');
+    }
+    if (input.parentId === id) {
+      throw new BadRequestException('Danh mục cha không thể là chính nó.');
+    }
+    if (input.name && input.name !== existing.name) {
+      const dup = await this.prisma.productCategory.findFirst({
+        where: { companyId, name: input.name, id: { not: id } },
+      });
+      if (dup) {
+        throw new ConflictException(`Danh mục "${input.name}" đã tồn tại.`);
+      }
+    }
+    const row = await this.prisma.productCategory.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+      },
+    });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      parentId: row.parentId,
+    };
+  }
+
+  async deleteCategory(
+    id: string,
+  ): Promise<{ id: string; isArchived: boolean }> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.productCategory.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy danh mục.');
+    }
+    const activeProductCount = await this.prisma.productTemplate.count({
+      where: { companyId, categoryId: id, isArchived: false },
+    });
+    if (activeProductCount > 0) {
+      throw new BadRequestException(
+        `Không thể xóa vì đang có ${activeProductCount} sản phẩm thuộc danh mục này.`,
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.productCategory.updateMany({
+        where: { companyId, parentId: id },
+        data: { parentId: null },
+      });
+      await tx.productCategory.update({
+        where: { id },
+        data: { isArchived: true },
+      });
+    });
+    return { id, isArchived: true };
+  }
+
   async listUoms(): Promise<UomDto[]> {
     const companyId = this.requireCompanyId();
     const rows = await this.prisma.uom.findMany({
@@ -280,6 +444,67 @@ export class ProductsService {
       ratio: row.ratio,
       uomType: row.uomType as UomDto['uomType'],
     };
+  }
+
+  async updateUom(
+    id: string,
+    input: Partial<CreateUomInput>,
+  ): Promise<UomDto> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.uom.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy đơn vị tính.');
+    }
+    if (input.name && input.name !== existing.name) {
+      const dup = await this.prisma.uom.findFirst({
+        where: { companyId, name: input.name, id: { not: id } },
+      });
+      if (dup) {
+        throw new ConflictException(`Đơn vị tính "${input.name}" đã tồn tại.`);
+      }
+    }
+    const row = await this.prisma.uom.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.ratio !== undefined ? { ratio: input.ratio } : {}),
+        ...(input.uomType !== undefined ? { uomType: input.uomType } : {}),
+      },
+    });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      category: row.category,
+      ratio: row.ratio,
+      uomType: row.uomType as UomDto['uomType'],
+    };
+  }
+
+  async deleteUom(id: string): Promise<{ id: string; isArchived: boolean }> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.uom.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy đơn vị tính.');
+    }
+    const activeProductCount = await this.prisma.productTemplate.count({
+      where: { companyId, uomId: id, isArchived: false },
+    });
+    if (activeProductCount > 0) {
+      throw new BadRequestException(
+        `Không thể xóa vì đang có ${activeProductCount} sản phẩm dùng đơn vị tính này.`,
+      );
+    }
+    await this.prisma.uom.update({
+      where: { id },
+      data: { isArchived: true },
+    });
+    return { id, isArchived: true };
   }
 
   async listPricelists(): Promise<PricelistDto[]> {

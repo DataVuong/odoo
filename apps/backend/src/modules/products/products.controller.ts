@@ -43,6 +43,27 @@ export class ProductsController {
     return this.productsService.createCategory(parsed.data);
   }
 
+  @Patch('categories/:id')
+  @RequirePermission('products.product_template.write')
+  async updateCategory(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<ProductCategoryDto> {
+    const parsed = CreateProductCategorySchema.partial().safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.productsService.updateCategory(id, parsed.data);
+  }
+
+  @Delete('categories/:id')
+  @RequirePermission('products.product_template.delete')
+  async deleteCategory(
+    @Param('id') id: string,
+  ): Promise<{ id: string; isArchived: boolean }> {
+    return this.productsService.deleteCategory(id);
+  }
+
   @Get('uoms')
   @RequirePermission('products.product_template.read')
   async listUoms(): Promise<UomDto[]> {
@@ -57,6 +78,27 @@ export class ProductsController {
       throw new BadRequestException(parsed.error.flatten());
     }
     return this.productsService.createUom(parsed.data);
+  }
+
+  @Patch('uoms/:id')
+  @RequirePermission('products.product_template.write')
+  async updateUom(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<UomDto> {
+    const parsed = CreateUomSchema.partial().safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.flatten());
+    }
+    return this.productsService.updateUom(id, parsed.data);
+  }
+
+  @Delete('uoms/:id')
+  @RequirePermission('products.product_template.delete')
+  async deleteUom(
+    @Param('id') id: string,
+  ): Promise<{ id: string; isArchived: boolean }> {
+    return this.productsService.deleteUom(id);
   }
 
   @Get('pricelists')
@@ -83,6 +125,31 @@ export class ProductsController {
   @RequirePermission('products.product_template.read')
   async getById(@Param('id') id: string): Promise<ProductTemplateDto> {
     return this.productsService.getTemplateById(id);
+  }
+
+  @Post('import/preview')
+  @RequirePermission('products.product_template.create')
+  previewImport(@Body() body: { fileName: string; content: string }) {
+    return this.productsService.previewImport(body);
+  }
+
+  @Post('import')
+  @RequirePermission('products.product_template.create')
+  importProducts(@Body() body: unknown) {
+    if (!Array.isArray(body) || !body.length || body.length > 1000) {
+      throw new BadRequestException('Cần từ 1 đến 1.000 sản phẩm.');
+    }
+    const parsed = body.map((item) => {
+      const raw = (item ?? {}) as Record<string, unknown>;
+      const categoryName =
+        typeof raw.categoryName === 'string' && raw.categoryName.trim()
+          ? raw.categoryName.trim()
+          : null;
+      const r = CreateProductTemplateSchema.safeParse(item);
+      if (!r.success) throw new BadRequestException(r.error.flatten());
+      return { ...r.data, categoryName };
+    });
+    return this.productsService.importTemplates(parsed);
   }
 
   @Post()

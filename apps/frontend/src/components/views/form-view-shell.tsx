@@ -29,6 +29,7 @@ export interface FormViewShellProps {
   actions?: FormActionButton[];
   statuses?: Array<{ id: string; label: string }>;
   activeStatus?: string;
+  onStatusClick?: (statusId: string) => void;
   smartButtons?: SmartButton[];
   leftFields: React.ReactNode;
   rightFields: React.ReactNode;
@@ -42,6 +43,7 @@ export function FormViewShell({
   actions = [],
   statuses = [],
   activeStatus,
+  onStatusClick,
   smartButtons = [],
   leftFields,
   rightFields,
@@ -61,12 +63,12 @@ export function FormViewShell({
               type="button"
               disabled={action.disabled}
               onClick={action.onClick}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+              className={`inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-semibold transition disabled:opacity-50 ${
                 action.variant === 'primary'
-                  ? 'bg-[#714b67] text-white hover:bg-[#5e3d56]'
+                  ? 'border-transparent bg-[#714b67] text-white hover:bg-[#5e3d56]'
                   : action.variant === 'danger'
-                    ? 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               {action.label}
@@ -78,6 +80,24 @@ export function FormViewShell({
           <div className="inline-flex overflow-hidden rounded-md border border-slate-300 text-xs">
             {statuses.map((st) => {
               const isActive = st.id === activeStatus;
+              if (onStatusClick) {
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isActive) onStatusClick(st.id);
+                    }}
+                    className={`border-r border-slate-200 px-3 py-1 font-medium transition last:border-r-0 ${
+                      isActive
+                        ? 'bg-[#714b67] text-white'
+                        : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              }
               return (
                 <span
                   key={st.id}

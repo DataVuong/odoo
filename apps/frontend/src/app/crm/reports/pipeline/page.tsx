@@ -82,7 +82,7 @@ export default function PipelineAnalysis() {
 
   const report = useMemo(() => {
     const label = (key: string, g: Group) => g === 'stage' ? stages.find((s) => s.id === key)?.name ?? 'Không' :
-      g === 'month' ? monthLabel(key) : ({ active: 'Đang mở', won: 'Thắng', lost: 'Thua' }[key] ?? key);
+      g === 'month' ? monthLabel(key) : ({ active: 'Đang mở', won: 'Đạt', lost: 'Không đạt' }[key] ?? key);
     const keys = [...new Set(filtered.map((l) => groupKey(l, group)))];
     const subkeys = [...new Set(filtered.map((l) => groupKey(l, subgroup)))].sort();
     const rows = keys.map((key) => {
@@ -192,7 +192,7 @@ export default function PipelineAnalysis() {
               <label className="block">Trường ngày<select value={dateField} onChange={(e) => setDateField(e.target.value as typeof dateField)} className="block w-full border p-1"><option value="created">Ngày tạo</option><option value="closing">Ngày đóng</option></select></label>
               <label className="block">Năm<input type="number" placeholder="Tất cả" value={year} onChange={(e) => setYear(e.target.value)} className="block w-full border p-1" /></label>
               <label className="block">Trạng thái<select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} className="block w-full border p-1">
-                <option value="all">Tất cả</option><option value="active">Đang mở</option><option value="won">Thắng</option><option value="lost">Thua</option>
+                <option value="all">Tất cả</option><option value="active">Đang mở</option><option value="won">Đạt</option><option value="lost">Không đạt</option>
               </select></label>
               {([['Trục ngang', group, setGroup], ['Nhóm phụ', subgroup, setSubgroup]] as const).map(([label, val, setter]) => <label key={label} className="block">{label}<select value={val} onChange={(e) => setter(e.target.value as Group)} className="block w-full border p-1">{Object.entries(groups).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>)}
             </div>

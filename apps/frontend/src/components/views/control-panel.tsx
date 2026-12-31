@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Calendar,
@@ -80,6 +80,25 @@ export function ControlPanel({
   breadcrumbActions,
 }: ControlPanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!searchBoxRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
     <div className="border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6">
@@ -118,7 +137,10 @@ export function ControlPanel({
         </div>
 
         {/* Middle: Search Bar with Filter / Group By / Favorites */}
-        <div className="relative flex w-full max-w-md items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 focus-within:border-[#714b67] focus-within:ring-2 focus-within:ring-[#714b67]/15">
+        <div
+          ref={searchBoxRef}
+          className="relative flex w-full max-w-md items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 focus-within:border-[#714b67] focus-within:ring-2 focus-within:ring-[#714b67]/15"
+        >
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <div className="flex flex-1 flex-wrap items-center gap-1">
             {activeFilters.map((fid) => {

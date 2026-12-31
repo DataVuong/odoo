@@ -7,6 +7,8 @@ model CrmStage {
   sequence           Int      @default(10)
   defaultProbability Float    @default(10)
   isWon              Boolean  @default(false)
+  fold               Boolean  @default(false)
+  rottingDays        Int      @default(0)
   guidance           String?
   teamIds            String[] @default([]) @db.Uuid
   automation         Json     @default("{}")
@@ -78,6 +80,7 @@ model CrmLead {
   tags            String[] @default([])
   customFields    Json     @default("{}")
   isArchived      Boolean  @default(false)
+  stageChangedAt  DateTime @default(now())
   createdBy       String?  @db.Uuid
   updatedBy       String?  @db.Uuid
   createdAt       DateTime @default(now())

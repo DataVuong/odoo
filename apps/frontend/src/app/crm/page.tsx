@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
@@ -13,7 +13,7 @@ import {
   type CrmTeamDto,
   type PartnerDto,
 } from '@erp/shared';
-import { Mail, Phone, Star, Trophy, XCircle } from 'lucide-react';
+import { Mail, Phone, Plus, Star, Trophy, XCircle } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -82,7 +82,7 @@ function QuickOpportunity({ partners, close, save }: {
   );
 }
 
-export default function CrmPage() {
+function CrmPageContent() {
   const [foldedStages, setFoldedStages] = useState<string[]>([]);
   const [newStageOpen, setNewStageOpen] = useState(false);
   const [newStageName, setNewStageName] = useState('');
@@ -90,6 +90,11 @@ export default function CrmPage() {
   const [stageError, setStageError] = useState('');
   const [stageSaving, setStageSaving] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlLeadId = searchParams.get('id');
+  const urlIsNew = searchParams.get('new') === '1';
+  const urlView = searchParams.get('view') === 'list' ? 'list' : 'kanban';
+  const urlFiltersParam = searchParams.get('filters');
   const [stages, setStages] = useState<CrmStageDto[]>([]);
   const [teams, setTeams] = useState<CrmTeamDto[]>([]);
   const [lostReasons, setLostReasons] = useState<CrmLostReasonDto[]>([]);
@@ -98,12 +103,62 @@ export default function CrmPage() {
   const [leads, setLeads] = useState<CrmLeadDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeFilters, setActiveFilters] = useState<string[]>(['active']);
-  const [viewMode, setViewMode] = useState<ErpViewMode>('kanban');
+  const [activeFilters, setActiveFilters] = useState<string[]>(() =>
+    urlFiltersParam !== null
+      ? urlFiltersParam.split(',').filter(Boolean)
+      : [],
+  );
+  const [viewMode, setViewMode] = useState<ErpViewMode>(urlView);
   const [selected, setSelected] = useState<CrmLeadDto | null>(null);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const syncUrl = useCallback(
+    (
+      next: {
+        id?: string | null;
+        isNew?: boolean;
+        view?: ErpViewMode;
+        filters?: string[];
+      },
+      mode: 'push' | 'replace' = 'push',
+    ) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next.id !== undefined) {
+        if (next.id) {
+          params.set('id', next.id);
+          params.delete('new');
+        } else {
+          params.delete('id');
+        }
+      }
+      if (next.isNew !== undefined) {
+        if (next.isNew) {
+          params.set('new', '1');
+          params.delete('id');
+        } else {
+          params.delete('new');
+        }
+      }
+      if (next.view !== undefined) {
+        if (next.view === 'kanban') params.delete('view');
+        else params.set('view', next.view);
+      }
+      if (next.filters !== undefined) {
+        if (next.filters.length === 0) {
+          params.delete('filters');
+        } else {
+          params.set('filters', next.filters.join(','));
+        }
+      }
+      const qs = params.toString();
+      const target = qs ? `/crm?${qs}` : '/crm';
+      if (mode === 'replace') router.replace(target, { scroll: false });
+      else router.push(target, { scroll: false });
+    },
+    [router, searchParams],
+  );
 
   // Lost modal
   const [lostModalOpen, setLostModalOpen] = useState(false);
@@ -140,6 +195,7 @@ export default function CrmPage() {
           apiFetch<CrmLeadDto[]>('/crm/leads'),
         ]);
       setStages(stageList);
+      setFoldedStages(stageList.filter((s) => s.fold).map((s) => s.id));
       setTeams(teamList);
       setLostReasons(reasonList);
       setAssignees(assigneeList);
@@ -161,7 +217,9 @@ export default function CrmPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((l) => {
-      if (activeFilters.length > 0 && !activeFilters.includes(l.state)) {
+      if (activeFilters.length > 0) {
+        if (!activeFilters.includes(l.state)) return false;
+      } else if (l.state === 'lost') {
         return false;
       }
       if (!q) return true;
@@ -189,49 +247,86 @@ export default function CrmPage() {
     }));
   }, [stages, filtered]);
 
-  const openNew = (defaultStageId?: string) => {
-    setSelected(null);
-    setCreating(true);
-    setError(null);
-    const stage =
-      stages.find((s) => s.id === defaultStageId) || stages[0] || null;
-    setForm({
-      name: '',
-      type: 'opportunity',
-      stageId: stage?.id ?? '',
-      teamId: teams[0]?.id ?? '',
-      assigneeId: '',
-      partnerId: '',
-      contactName: '',
-      email: '',
-      phone: '',
-      expectedRevenue: '',
-      probability: String(stage?.defaultProbability ?? 10),
-      priority: 1,
-      description: '',
-    });
-  };
+  const openNew = useCallback(
+    (defaultStageId?: string, updateUrl = true) => {
+      setSelected(null);
+      setCreating(true);
+      setError(null);
+      const stage =
+        stages.find((s) => s.id === defaultStageId) || stages[0] || null;
+      setForm({
+        name: '',
+        type: 'opportunity',
+        stageId: stage?.id ?? '',
+        teamId: teams[0]?.id ?? '',
+        assigneeId: '',
+        partnerId: '',
+        contactName: '',
+        email: '',
+        phone: '',
+        expectedRevenue: '',
+        probability: String(stage?.defaultProbability ?? 10),
+        priority: 1,
+        description: '',
+      });
+      if (updateUrl) syncUrl({ isNew: true, id: null });
+    },
+    [stages, teams, syncUrl],
+  );
 
-  const openEdit = (lead: CrmLeadDto) => {
-    setCreating(false);
-    setSelected(lead);
-    setError(null);
-    setForm({
-      name: lead.name,
-      type: lead.type,
-      stageId: lead.stageId ?? '',
-      teamId: lead.teamId ?? '',
-      assigneeId: lead.assigneeId ?? '',
-      partnerId: lead.partnerId ?? '',
-      contactName: lead.contactName ?? '',
-      email: lead.email ?? '',
-      phone: lead.phone ?? '',
-      expectedRevenue: String(lead.expectedRevenue),
-      probability: String(lead.probability),
-      priority: lead.priority,
-      description: lead.description ?? '',
-    });
-  };
+  const openEdit = useCallback(
+    (lead: CrmLeadDto, updateUrl = true) => {
+      setCreating(false);
+      setSelected(lead);
+      setError(null);
+      setForm({
+        name: lead.name,
+        type: lead.type,
+        stageId: lead.stageId ?? '',
+        teamId: lead.teamId ?? '',
+        assigneeId: lead.assigneeId ?? '',
+        partnerId: lead.partnerId ?? '',
+        contactName: lead.contactName ?? '',
+        email: lead.email ?? '',
+        phone: lead.phone ?? '',
+        expectedRevenue: String(lead.expectedRevenue),
+        probability: String(lead.probability),
+        priority: lead.priority,
+        description: lead.description ?? '',
+      });
+      if (updateUrl) syncUrl({ id: lead.id, isNew: false });
+    },
+    [syncUrl],
+  );
+
+  // Restore open lead / new form / view mode from URL on load and Back/Forward
+  useEffect(() => {
+    setViewMode(urlView);
+  }, [urlView]);
+
+  useEffect(() => {
+    if (urlFiltersParam !== null) {
+      setActiveFilters(urlFiltersParam.split(',').filter(Boolean));
+    } else {
+      setActiveFilters([]);
+    }
+  }, [urlFiltersParam]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (urlLeadId) {
+      const found = leads.find((l) => l.id === urlLeadId);
+      if (found && selected?.id !== found.id) {
+        openEdit(found, false);
+      }
+    } else if (urlIsNew) {
+      if (!creating) openNew(undefined, false);
+    } else if (selected || creating) {
+      setSelected(null);
+      setCreating(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, urlLeadId, urlIsNew, leads]);
 
   const handleSave = async () => {
     setError(null);
@@ -259,19 +354,19 @@ export default function CrmPage() {
     setSaving(true);
     try {
       if (selected) {
-        const updated = await apiFetch<CrmLeadDto>(`/crm/leads/${selected.id}`, {
+        await apiFetch<CrmLeadDto>(`/crm/leads/${selected.id}`, {
           method: 'PATCH',
           body: JSON.stringify(parsed.data),
         });
-        setSelected(updated);
       } else {
-        const created = await apiFetch<CrmLeadDto>('/crm/leads', {
+        await apiFetch<CrmLeadDto>('/crm/leads', {
           method: 'POST',
           body: JSON.stringify(parsed.data),
         });
-        setCreating(false);
-        setSelected(created);
       }
+      setCreating(false);
+      setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lưu cơ hội thất bại.');
@@ -324,7 +419,7 @@ export default function CrmPage() {
       setSelected(updated);
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Không thể đánh dấu Thắng.');
+      setError(err instanceof ApiError ? err.message : 'Không thể đánh dấu Đạt.');
     } finally {
       setSaving(false);
     }
@@ -349,7 +444,7 @@ export default function CrmPage() {
       setLostNote('');
       await loadAll();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Không thể đánh dấu Thua.');
+      setError(err instanceof ApiError ? err.message : 'Không thể đánh dấu Không đạt.');
     } finally {
       setSaving(false);
     }
@@ -361,6 +456,7 @@ export default function CrmPage() {
     try {
       await apiFetch(`/crm/leads/${selected.id}`, { method: 'DELETE' });
       setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lưu trữ thất bại.');
@@ -375,19 +471,9 @@ export default function CrmPage() {
     {
       accessorKey: 'expectedRevenue',
       header: 'Doanh thu kỳ vọng',
-      cell: ({ row }) => formatVnd(row.original.expectedRevenue),
-    },
-    {
-      accessorKey: 'probability',
-      header: 'Xác suất',
-      cell: ({ row }) => `${row.original.probability}%`,
-    },
-    {
-      accessorKey: 'weightedRevenue',
-      header: 'Doanh thu có trọng số',
       cell: ({ row }) => (
         <span className="font-semibold text-[#714b67]">
-          {formatVnd(row.original.weightedRevenue)}
+          {formatVnd(row.original.expectedRevenue)}
         </span>
       ),
     },
@@ -403,7 +489,7 @@ export default function CrmPage() {
               ? 'bg-rose-50 text-rose-700'
               : 'bg-sky-50 text-sky-700';
         const label =
-          s === 'won' ? 'Thắng' : s === 'lost' ? 'Thua' : 'Đang theo dõi';
+          s === 'won' ? 'Đạt' : s === 'lost' ? 'Không đạt' : 'Đang theo dõi';
         return (
           <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${badge}`}>
             {label}
@@ -418,7 +504,26 @@ export default function CrmPage() {
   return (
     <ProtectedShell>
       <ControlPanel
-        breadcrumbActions={!isFormOpen ? <CrmDataMenu leads={filtered} reload={loadAll} /> : undefined}
+        breadcrumbActions={
+          !isFormOpen ? (
+            <div className="flex items-center gap-2">
+              <CrmDataMenu leads={filtered} reload={loadAll} />
+              <button
+                type="button"
+                onClick={() => {
+                  setNewStageName('');
+                  setNewStageProbability('10');
+                  setStageError('');
+                  setNewStageOpen(true);
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-[#714b67] transition hover:bg-slate-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Thêm giai đoạn
+              </button>
+            </div>
+          ) : undefined
+        }
         extraActions={<Link href="/crm/archived" className="rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#714b67]">Đã lưu trữ</Link>}
         breadcrumbs={[
           {
@@ -426,29 +531,35 @@ export default function CrmPage() {
             onClick: () => {
               setSelected(null);
               setCreating(false);
+              syncUrl({ id: null, isNew: false });
             },
           },
           ...(isFormOpen
             ? [{ label: selected ? selected.name : 'Cơ hội mới' }]
             : []),
         ]}
-        newLabel="Mới"
+        newLabel="Thêm cơ hội"
         onNew={() => openNew()}
         searchQuery={search}
         onSearchChange={setSearch}
         filters={[
           { id: 'active', label: 'Đang mở' },
-          { id: 'won', label: 'Đã thắng' },
-          { id: 'lost', label: 'Đã thua' },
+          { id: 'won', label: 'Đạt' },
+          { id: 'lost', label: 'Không đạt' },
         ]}
         activeFilters={activeFilters}
-        onToggleFilter={(id) =>
-          setActiveFilters((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-          )
-        }
+        onToggleFilter={(id) => {
+          const next = activeFilters.includes(id)
+            ? activeFilters.filter((x) => x !== id)
+            : [...activeFilters, id];
+          setActiveFilters(next);
+          syncUrl({ filters: next }, 'replace');
+        }}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={(mode) => {
+          setViewMode(mode);
+          syncUrl({ view: mode }, 'replace');
+        }}
         enabledViews={isFormOpen ? [] : ['kanban', 'list']}
       />
 
@@ -463,11 +574,38 @@ export default function CrmPage() {
           title={selected ? form.name : 'Cơ hội kinh doanh mới'}
           subtitle={
             selected
-              ? `Doanh thu trọng số: ${formatVnd(selected.weightedRevenue)}`
+              ? `Doanh thu kỳ vọng: ${formatVnd(selected.expectedRevenue)}`
               : 'Pipeline CRM'
           }
           statuses={stages.map((s) => ({ id: s.id, label: s.name }))}
           activeStatus={form.stageId}
+          onStatusClick={(stageId) => {
+            setForm((prev) => ({ ...prev, stageId }));
+            if (selected) {
+              setSaving(true);
+              setError(null);
+              void apiFetch<CrmLeadDto>(`/crm/leads/${selected.id}/move-stage`, {
+                method: 'POST',
+                body: JSON.stringify({ stageId }),
+              })
+                .then((updated) => {
+                  setSelected(updated);
+                  return loadAll();
+                })
+                .catch((err) => {
+                  setError(
+                    err instanceof ApiError
+                      ? err.message
+                      : 'Không thể chuyển giai đoạn.',
+                  );
+                  setForm((prev) => ({
+                    ...prev,
+                    stageId: selected.stageId ?? '',
+                  }));
+                })
+                .finally(() => setSaving(false));
+            }
+          }}
           actions={[
             {
               label: saving ? 'Đang lưu...' : 'Lưu',
@@ -490,14 +628,14 @@ export default function CrmPage() {
                       ),
                   },
                   {
-                    label: 'Thắng',
-                    variant: 'primary' as const,
+                    label: 'Đạt',
+                    variant: 'secondary' as const,
                     disabled: saving || selected.state === 'won',
                     onClick: () => void handleMarkWon(),
                   },
                   {
-                    label: 'Thua',
-                    variant: 'danger' as const,
+                    label: 'Không đạt',
+                    variant: 'secondary' as const,
                     disabled: saving || selected.state === 'lost',
                     onClick: () => {
                       setLostReasonId(lostReasons[0]?.id ?? '');
@@ -518,6 +656,7 @@ export default function CrmPage() {
               onClick: () => {
                 setSelected(null);
                 setCreating(false);
+                syncUrl({ id: null, isNew: false });
               },
             },
           ]}
@@ -535,7 +674,7 @@ export default function CrmPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Khách hàng (Contacts)
+                  Liên hệ
                 </label>
                 <select
                   value={form.partnerId}
@@ -545,14 +684,14 @@ export default function CrmPage() {
                     setForm({
                       ...form,
                       partnerId: pid,
-                      contactName: p?.name || form.contactName,
-                      email: p?.email || form.email,
-                      phone: p?.phone || form.phone,
+                      contactName: p?.name || '',
+                      email: p?.email || '',
+                      phone: p?.phone || '',
                     });
                   }}
-                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
                 >
-                  <option value="">-- Chọn khách hàng --</option>
+                  <option value="">-- Chọn liên hệ --</option>
                   {partners.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -563,38 +702,51 @@ export default function CrmPage() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Doanh thu kỳ vọng (₫)
+                    Email
                   </label>
                   <input
-                    type="text"
-                    inputMode="numeric"
-                    value={form.expectedRevenue}
+                    type="email"
+                    value={form.email}
                     onChange={(e) =>
-                      setForm({
-                        ...form,
-                        expectedRevenue: e.target.value
-                          .replace(/[^0-9]/g, '')
-                          .replace(/^0+(?=\d)/, ''),
-                      })
+                      setForm({ ...form, email: e.target.value })
                     }
+                    placeholder="vd: khachhang@company.com"
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Xác suất chốt (%)
+                    Điện thoại
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={form.probability}
+                    type="tel"
+                    value={form.phone}
                     onChange={(e) =>
-                      setForm({ ...form, probability: e.target.value })
+                      setForm({ ...form, phone: e.target.value })
                     }
+                    placeholder="vd: 0901234567"
                     className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Doanh thu kỳ vọng (₫)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={form.expectedRevenue}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      expectedRevenue: e.target.value
+                        .replace(/[^0-9]/g, '')
+                        .replace(/^0+(?=\d)/, ''),
+                    })
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
               </div>
             </div>
           }
@@ -663,7 +815,6 @@ export default function CrmPage() {
       ) : viewMode === 'kanban' ? (
         <KanbanBoardView
           columns={kanbanColumns}
-          onAddColumn={() => { setNewStageName(''); setNewStageProbability('10'); setStageError(''); setNewStageOpen(true); }}
           foldedColumns={foldedStages}
           onUnfold={(id) => setFoldedStages((old) => old.filter((x) => x !== id))}
           renderColumnActions={(id) => {
@@ -693,8 +844,17 @@ export default function CrmPage() {
               }
             }} />
           )}
-          onCardClick={openEdit}
-          renderCard={(item) => (
+          onCardClick={(item) => openEdit(item)}
+          renderCard={(item) => {
+            const stage = stages.find((s) => s.id === item.stageId);
+            const rottingDays = stage?.rottingDays ?? 0;
+            const changedAt = item.stageChangedAt ?? item.updatedAt ?? item.createdAt;
+            const daysInStage = changedAt
+              ? Math.floor((Date.now() - new Date(changedAt).getTime()) / 86400000)
+              : 0;
+            const isRotting =
+              item.state === 'active' && rottingDays > 0 && daysInStage >= rottingDays;
+            return (
             <div className="space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-semibold text-slate-900">
@@ -711,9 +871,13 @@ export default function CrmPage() {
                 <span className="font-semibold text-[#714b67]">
                   {formatVnd(item.expectedRevenue)}
                 </span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                  {item.probability}%
-                </span>
+                <div className="flex items-center gap-1">
+                  {isRotting && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                      Ngâm {daysInStage} ngày
+                    </span>
+                  )}
+                </div>
               </div>
               {(item.email || item.phone) && (
                 <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-slate-500">
@@ -730,7 +894,8 @@ export default function CrmPage() {
                 </div>
               )}
             </div>
-          )}
+            );
+          }}
         />
       ) : (
         <div className="p-4 sm:p-6">
@@ -739,7 +904,7 @@ export default function CrmPage() {
             columns={columns}
             enableCsvExport
             csvFileName="crm-pipeline.csv"
-            onRowClick={openEdit}
+            onRowClick={(item) => openEdit(item)}
           />
         </div>
       )}
@@ -749,12 +914,12 @@ export default function CrmPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-xl">
             <h3 className="text-sm font-bold text-slate-900">
-              Đánh dấu Cơ hội Thua
+              Đánh dấu Cơ hội Không đạt
             </h3>
             <div className="mt-3 space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  Lý do thua
+                  Lý do không đạt
                 </label>
                 <select
                   value={lostReasonId}
@@ -795,7 +960,7 @@ export default function CrmPage() {
                 onClick={() => void handleConfirmLost()}
                 className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
               >
-                Xác nhận Thua
+                Xác nhận Không đạt
               </button>
             </div>
           </div>
@@ -817,12 +982,19 @@ export default function CrmPage() {
         }}>
           <h2 className="font-semibold">Thêm giai đoạn</h2>
           <label className="block text-sm">Tên giai đoạn<input autoFocus required value={newStageName} onChange={(e) => setNewStageName(e.target.value)} className="mt-1 w-full rounded border p-2" /></label>
-          <label className="block text-sm">Xác suất mặc định (%)<input type="number" min={0} max={100} required value={newStageProbability} onChange={(e) => setNewStageProbability(e.target.value)} className="mt-1 w-full rounded border p-2" /></label>
           {stageError && <p className="text-sm text-rose-700">{stageError}</p>}
           <div className="flex gap-2"><button disabled={stageSaving} className="rounded bg-[#714b67] px-3 py-2 text-sm text-white">Thêm</button>
             <button type="button" onClick={() => setNewStageOpen(false)} className="rounded border px-3 py-2 text-sm">Hủy</button></div>
         </form>
       </div>}
     </ProtectedShell>
+  );
+}
+
+export default function CrmPage() {
+  return (
+    <Suspense fallback={null}>
+      <CrmPageContent />
+    </Suspense>
   );
 }
