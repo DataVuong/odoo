@@ -26,6 +26,8 @@ export function TopNavbar() {
   const [activitiesOpen, setActivitiesOpen] = useState(false);
   const [discussOpen, setDiscussOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [crmSalesOpen, setCrmSalesOpen] = useState(false);
+  const [crmReportOpen, setCrmReportOpen] = useState(false);
   const [crmConfigOpen, setCrmConfigOpen] = useState(false);
 
   const closeAllMenus = () => {
@@ -33,6 +35,8 @@ export function TopNavbar() {
     setUserOpen(false);
     setActivitiesOpen(false);
     setDiscussOpen(false);
+    setCrmSalesOpen(false);
+    setCrmReportOpen(false);
     setCrmConfigOpen(false);
   };
 
@@ -142,29 +146,53 @@ export function TopNavbar() {
             </>
           ) : activeModule?.key === 'crm' ? (
             <>
-              <Link href="/crm" onClick={() => setCrmConfigOpen(false)} className={`rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname === '/crm' ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>Pipeline</Link>
-              <div className="relative">
-                <details className="relative">
-                  <summary className={`cursor-pointer list-none rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname.startsWith('/crm/reports') || pathname === '/crm/forecast' ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>Báo cáo <ChevronDown className="inline h-3.5 w-3.5" /></summary>
+              <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setCrmSalesOpen(false); }}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setCrmSalesOpen(false); }}>
+                <button type="button" aria-expanded={crmSalesOpen} onClick={() => { const next = !crmSalesOpen; closeAllMenus(); setCrmSalesOpen(next); }} className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname === '/crm' ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>
+                  Pipeline <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+                {crmSalesOpen && (
+                  <div className="absolute left-0 top-full z-50 mt-2 w-44 rounded-lg border border-slate-200 bg-white p-1.5 text-sm text-slate-800 shadow-lg">
+                    {[
+                      ['Pipeline', '/crm'],
+                      ['Khách hàng', '/contacts?filters=customer'],
+                    ].map(([label, path]) => (
+                      <Link key={path} href={path} onClick={closeAllMenus} className={`block rounded px-3 py-2 hover:bg-slate-100 ${pathname === path ? 'bg-slate-100 font-semibold' : ''}`}>
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setCrmReportOpen(false); }}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setCrmReportOpen(false); }}>
+                <button type="button" aria-expanded={crmReportOpen} onClick={() => { const next = !crmReportOpen; closeAllMenus(); setCrmReportOpen(next); }} className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname.startsWith('/crm/reports') || pathname === '/crm/forecast' ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>
+                  Báo cáo <ChevronDown className="h-3.5 w-3.5" />
+                </button>
+                {crmReportOpen && (
                   <div className="absolute left-0 top-full z-50 mt-2 w-48 rounded-lg border border-slate-200 bg-white p-1.5 text-sm text-slate-800 shadow-lg">
                     {[
                       ['Dự báo', '/crm/forecast'], ['Quy trình', '/crm/reports/pipeline'],
                       ['Lead', '/crm/reports/leads'], ['Hoạt động', '/crm/reports/activities'],
-                    ].map(([label, path]) => <Link key={path} href={path} onClick={(e) => e.currentTarget.closest('details')?.removeAttribute('open')} className="block rounded px-3 py-2 hover:bg-slate-100">{label}</Link>)}
+                    ].map(([label, path]) => (
+                      <Link key={path} href={path} onClick={closeAllMenus} className={`block rounded px-3 py-2 hover:bg-slate-100 ${pathname === path ? 'bg-slate-100 font-semibold' : ''}`}>
+                        {label}
+                      </Link>
+                    ))}
                   </div>
-                </details>
+                )}
               </div>
               <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setCrmConfigOpen(false); }}
                 onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setCrmConfigOpen(false); }}>
-                <button type="button" aria-expanded={crmConfigOpen} onClick={() => { closeAllMenus(); setCrmConfigOpen(!crmConfigOpen); }} className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname.startsWith('/crm/config') ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>
+                <button type="button" aria-expanded={crmConfigOpen} onClick={() => { const next = !crmConfigOpen; closeAllMenus(); setCrmConfigOpen(next); }} className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px] font-medium ${pathname.startsWith('/crm/config') ? 'bg-white/20' : 'text-white/80 hover:bg-white/10'}`}>
                   Cấu hình <ChevronDown className="h-3.5 w-3.5" />
                 </button>
                 {crmConfigOpen && (
                   <div className="absolute left-0 top-full z-50 mt-2 w-52 rounded-lg border border-slate-200 bg-white p-1.5 text-sm text-slate-800 shadow-lg">
                     {[
                       ['Bộ phận phụ trách', 'teams'],
-                      ['Giai đoạn', 'stages'],
-                      ['Lý do thua', 'reasons'],
+                      ['Lý do không đạt', 'reasons'],
+                      ['Loại hoạt động', 'activity-types'],
                     ].map(([label, section]) => (
                       <Link key={section} href={`/crm/config?section=${section}`} onClick={() => setCrmConfigOpen(false)}
                         className={`block rounded px-3 py-2 hover:bg-slate-100 ${searchParams.get('section') === section ? 'bg-slate-100 font-semibold' : ''}`}>

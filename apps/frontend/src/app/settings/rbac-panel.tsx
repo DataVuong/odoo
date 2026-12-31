@@ -271,12 +271,28 @@ export function RbacPanel({
     return [...draft].sort().join(',') !== orig;
   };
 
-  const toggleUserRole = (user: CompanyUserDto, roleId: string) => {
-    const current = getUserRoleIds(user);
-    const next = current.includes(roleId)
-      ? current.filter((id) => id !== roleId)
-      : [...current, roleId];
-    setUserDrafts((prev) => ({ ...prev, [user.id]: next }));
+  const adminRoleIds = useMemo(
+    () =>
+      roles
+        .filter((r) => r.name.toLowerCase() === 'administrator')
+        .map((r) => r.id),
+    [roles],
+  );
+
+  const activeAdminCount = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          u.isActive && u.roles.some((r) => adminRoleIds.includes(r.id)),
+      ).length,
+    [users, adminRoleIds],
+  );
+
+  const setUserSingleRole = (user: CompanyUserDto, roleId: string) => {
+    setUserDrafts((prev) => ({
+      ...prev,
+      [user.id]: roleId ? [roleId] : [],
+    }));
   };
 
   const handleSaveUserRoles = async (user: CompanyUserDto) => {
@@ -543,8 +559,8 @@ export function RbacPanel({
                 Người dùng trong công ty
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Bấm vào vai trò để bật/tắt quyền cho từng tài khoản, sau đó nhấn
-                Lưu.
+                Chọn vai trò cho từng tài khoản từ ô chọn rồi nhấn Lưu. Hệ thống
+                luôn giữ tối thiểu 1 Administrator.
               </p>
             </div>
             <button
@@ -585,29 +601,47 @@ export function RbacPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {roles.map((r) => {
-                        const checked = roleIds.includes(r.id);
+                      {(() => {
+                        const isLastAdmin =
+                          u.isActive &&
+                          u.roles.some((r) => adminRoleIds.includes(r.id)) &&
+                          activeAdminCount <= 1;
                         return (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => toggleUserRole(u, r.id)}
-                            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                              checked
-                                ? 'border-[#714b67] bg-[#714b67] text-white'
-                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                            }`}
-                          >
-                            {r.name}
-                          </button>
+                          <>
+                            <select
+                              value={roleIds[0] ?? ''}
+                              disabled={isLastAdmin}
+                              onChange={(e) =>
+                                setUserSingleRole(u, e.target.value)
+                              }
+                              title={
+                                isLastAdmin
+                                  ? 'Không thể gỡ vai trò của Administrator duy nhất'
+                                  : undefined
+                              }
+                              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+                            >
+                              <option value="">-- Chưa gán vai trò --</option>
+                              {roles.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                            {isLastAdmin && (
+                              <span className="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                                Admin duy nhất
+                              </span>
+                            )}
+                          </>
                         );
-                      })}
+                      })()}
                       {dirty && (
                         <button
                           type="button"
                           disabled={savingUserId === u.id}
                           onClick={() => void handleSaveUserRoles(u)}
-                          className="rounded-md bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          className="rounded-md bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
                           {savingUserId === u.id ? 'Đang lưu...' : 'Lưu'}
                         </button>
@@ -719,35 +753,26 @@ export function RbacPanel({
 
             {roles.length > 0 && (
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-slate-600">
+                <label className="mb-1 block text-xs font-medium text-slate-600">
                   Vai trò ban đầu
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {roles.map((r) => {
-                    const checked = newUserForm.roleIds.includes(r.id);
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() =>
-                          setNewUserForm((f) => ({
-                            ...f,
-                            roleIds: checked
-                              ? f.roleIds.filter((id) => id !== r.id)
-                              : [...f.roleIds, r.id],
-                          }))
-                        }
-                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                          checked
-                            ? 'border-[#714b67] bg-[#714b67] text-white'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
-                        }`}
-                      >
-                        {r.name}
-                      </button>
-                    );
-                  })}
-                </div>
+                </label>
+                <select
+                  value={newUserForm.roleIds[0] ?? ''}
+                  onChange={(e) =>
+                    setNewUserForm((f) => ({
+                      ...f,
+                      roleIds: e.target.value ? [e.target.value] : [],
+                    }))
+                  }
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                >
+                  <option value="">-- Chưa gán vai trò --</option>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 

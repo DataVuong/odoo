@@ -44,6 +44,7 @@ export default function AppsStorePage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [infoModule, setInfoModule] = useState<IrModuleDto | null>(null);
+  const [confirmModule, setConfirmModule] = useState<IrModuleDto | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -369,7 +370,7 @@ export default function AppsStorePage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleToggle(mod)}
+                            onClick={() => setConfirmModule(mod)}
                             className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-rose-50 hover:text-rose-600 hover:ring-rose-200 disabled:opacity-60"
                             title="Bấm để gỡ cài đặt"
                           >
@@ -384,7 +385,7 @@ export default function AppsStorePage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleToggle(mod)}
+                            onClick={() => setConfirmModule(mod)}
                             className="inline-flex items-center gap-1 rounded-md bg-[#714b67] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#5e3d56] disabled:opacity-60"
                           >
                             {isBusy && (
@@ -452,7 +453,7 @@ export default function AppsStorePage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleToggle(mod)}
+                            onClick={() => setConfirmModule(mod)}
                             className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
                               isInstalled
                                 ? 'border border-rose-200 bg-white text-rose-600 hover:bg-rose-50'
@@ -545,9 +546,10 @@ export default function AppsStorePage() {
               <button
                 type="button"
                 disabled={busyKey === infoModule.key}
-                onClick={async () => {
-                  await handleToggle(infoModule);
+                onClick={() => {
+                  const target = infoModule;
                   setInfoModule(null);
+                  setConfirmModule(target);
                 }}
                 className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
                   infoModule.state === 'installed'
@@ -556,6 +558,96 @@ export default function AppsStorePage() {
                 }`}
               >
                 {infoModule.state === 'installed' ? 'Gỡ cài đặt' : 'Cài đặt'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Install / Uninstall Modal */}
+      {confirmModule && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            if (!busyKey) setConfirmModule(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                {confirmModule.state === 'installed'
+                  ? 'Xác nhận gỡ cài đặt phân hệ'
+                  : 'Xác nhận cài đặt phân hệ'}
+              </h3>
+              <button
+                type="button"
+                disabled={busyKey === confirmModule.key}
+                onClick={() => setConfirmModule(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">
+              {confirmModule.state === 'installed' ? (
+                <>
+                  Bạn có đồng ý <strong>gỡ cài đặt</strong> phân hệ{' '}
+                  <strong className="text-slate-900">
+                    {confirmModule.name}
+                  </strong>{' '}
+                  (<code>{confirmModule.key}</code>) không? Các màn hình thuộc
+                  phân hệ này sẽ tạm ẩn khỏi App Switcher.
+                </>
+              ) : (
+                <>
+                  Bạn có đồng ý <strong>cài đặt</strong> phân hệ{' '}
+                  <strong className="text-slate-900">
+                    {confirmModule.name}
+                  </strong>{' '}
+                  (<code>{confirmModule.key}</code>) không?
+                  {confirmModule.depends.length > 0 && (
+                    <span className="mt-1.5 block text-slate-500">
+                      Các phân hệ phụ thuộc sẽ được cài kèm nếu chưa có:{' '}
+                      <strong>{confirmModule.depends.join(', ')}</strong>.
+                    </span>
+                  )}
+                </>
+              )}
+            </p>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyKey === confirmModule.key}
+                onClick={() => setConfirmModule(null)}
+                className="rounded-md border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busyKey === confirmModule.key}
+                onClick={async () => {
+                  const target = confirmModule;
+                  await handleToggle(target);
+                  setConfirmModule(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60 ${
+                  confirmModule.state === 'installed'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-[#714b67] hover:bg-[#5e3d56]'
+                }`}
+              >
+                {busyKey === confirmModule.key && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                Đồng ý
               </button>
             </div>
           </div>

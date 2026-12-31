@@ -1,11 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type {
   CreateMailActivityInput,
+  CreateMailActivityTypeInput,
   CreateMailMessageInput,
   FieldChangeDiff,
   MailActivityDto,
+  MailActivityTypeDto,
   MailMessageDto,
   UpdateMailActivityInput,
+  UpdateMailActivityTypeInput,
 } from '@erp/shared';
 import { Prisma } from '@prisma/client';
 import { RequestContextService } from '../context/request-context.service';
@@ -125,7 +128,7 @@ export class ChatterService {
         resModel: params.resModel,
         resId: params.resId,
         messageType: 'system_tracking',
-        body: `Updated fields: ${diffs.map((d) => d.field).join(', ')}`,
+        body: `Đã cập nhật: ${diffs.map((d) => d.field).join(', ')}`,
         authorId: targetAuthorId,
         trackingValues: diffs as unknown as Prisma.InputJsonValue,
       },
@@ -136,6 +139,143 @@ export class ChatterService {
     });
 
     return this.toMessageDto(created);
+  }
+
+  async listActivityTypes(companyId?: string): Promise<MailActivityTypeDto[]> {
+    const targetCompanyId = this.requireCompanyId(companyId);
+    const total = await this.prisma.mailActivityType.count({
+      where: { companyId: targetCompanyId },
+    });
+    if (total === 0) {
+      await this.prisma.mailActivityType.createMany({
+        data: [
+          { companyId: targetCompanyId, name: 'Việc cần làm', code: 'todo', defaultSummary: 'Việc cần làm', delayDays: 5 },
+          { companyId: targetCompanyId, name: 'Email', code: 'email', defaultSummary: 'Email', delayDays: 0 },
+          { companyId: targetCompanyId, name: 'Cuộc gọi', code: 'call', defaultSummary: 'Cuộc gọi', delayDays: 2 },
+          { companyId: targetCompanyId, name: 'Cuộc họp', code: 'meeting', defaultSummary: 'Cuộc họp', delayDays: 0 },
+          { companyId: targetCompanyId, name: 'Tài liệu', code: 'document', defaultSummary: 'Tài liệu', delayDays: 5 },
+        ],
+        skipDuplicates: true,
+      });
+    }
+    const rows = await this.prisma.mailActivityType.findMany({
+      where: { companyId: targetCompanyId, isArchived: false },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      companyId: r.companyId,
+      name: r.name,
+      code: r.code,
+      defaultSummary: r.defaultSummary,
+      delayDays: r.delayDays,
+    }));
+  }
+
+  async createActivityType(
+    input: CreateMailActivityTypeInput,
+    companyId?: string,
+  ): Promise<MailActivityTypeDto> {
+    const targetCompanyId = this.requireCompanyId(companyId);
+    const name = input.name.trim();
+    const existing = await this.prisma.mailActivityType.findUnique({
+      where: { companyId_name: { companyId: targetCompanyId, name } },
+    });
+    if (existing && !existing.isArchived) {
+      throw new BadRequestException(`Loại hoạt động "${name}" đã tồn tại.`);
+    }
+    const slug =
+      name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '') || 'custom';
+    const row = existing
+      ? await this.prisma.mailActivityType.update({
+          where: { id: existing.id },
+          data: {
+            isArchived: false,
+            defaultSummary: input.defaultSummary ?? name,
+            delayDays: input.delayDays ?? 0,
+          },
+        })
+      : await this.prisma.mailActivityType.create({
+          data: {
+            companyId: targetCompanyId,
+            name,
+            code: slug,
+            defaultSummary: input.defaultSummary ?? name,
+            delayDays: input.delayDays ?? 0,
+          },
+        });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      code: row.code,
+      defaultSummary: row.defaultSummary,
+      delayDays: row.delayDays,
+    };
+  }
+
+  async updateActivityType(
+    id: string,
+    input: UpdateMailActivityTypeInput,
+    companyId?: string,
+  ): Promise<MailActivityTypeDto> {
+    const targetCompanyId = this.requireCompanyId(companyId);
+    const existing = await this.prisma.mailActivityType.findFirst({
+      where: { id, companyId: targetCompanyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy loại hoạt động.');
+    }
+    const nextName = input.name?.trim();
+    if (nextName && nextName !== existing.name) {
+      const dup = await this.prisma.mailActivityType.findFirst({
+        where: { companyId: targetCompanyId, name: nextName, id: { not: id } },
+      });
+      if (dup) {
+        throw new BadRequestException(`Loại hoạt động "${nextName}" đã tồn tại.`);
+      }
+    }
+    const row = await this.prisma.mailActivityType.update({
+      where: { id },
+      data: {
+        ...(nextName !== undefined ? { name: nextName } : {}),
+        ...(input.defaultSummary !== undefined
+          ? { defaultSummary: input.defaultSummary }
+          : {}),
+        ...(input.delayDays !== undefined ? { delayDays: input.delayDays } : {}),
+      },
+    });
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      name: row.name,
+      code: row.code,
+      defaultSummary: row.defaultSummary,
+      delayDays: row.delayDays,
+    };
+  }
+
+  async deleteActivityType(
+    id: string,
+    companyId?: string,
+  ): Promise<{ id: string }> {
+    const targetCompanyId = this.requireCompanyId(companyId);
+    const existing = await this.prisma.mailActivityType.findFirst({
+      where: { id, companyId: targetCompanyId, isArchived: false },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy loại hoạt động.');
+    }
+    await this.prisma.mailActivityType.update({
+      where: { id },
+      data: { isArchived: true },
+    });
+    return { id };
   }
 
   async listActivities(
@@ -195,6 +335,9 @@ export class ChatterService {
     const updated = await this.prisma.mailActivity.update({
       where: { id },
       data: {
+        ...(input.activityType !== undefined
+          ? { activityType: input.activityType }
+          : {}),
         ...(input.state !== undefined ? { state: input.state } : {}),
         ...(input.summary !== undefined ? { summary: input.summary } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
@@ -209,6 +352,21 @@ export class ChatterService {
     });
 
     return this.toActivityDto(updated);
+  }
+
+  async deleteActivity(
+    id: string,
+    companyId?: string,
+  ): Promise<{ id: string }> {
+    const targetCompanyId = this.requireCompanyId(companyId);
+    const existing = await this.prisma.mailActivity.findFirst({
+      where: { id, companyId: targetCompanyId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Activity ${id} not found`);
+    }
+    await this.prisma.mailActivity.delete({ where: { id } });
+    return { id };
   }
 
   private requireCompanyId(companyId?: string): string {

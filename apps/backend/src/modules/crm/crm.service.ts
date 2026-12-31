@@ -128,6 +128,8 @@ export class CrmService {
       sequence: s.sequence,
       defaultProbability: s.defaultProbability,
       isWon: s.isWon,
+      fold: s.fold,
+      rottingDays: s.rottingDays,
       guidance: s.guidance,
       teamIds: s.teamIds,
       automation: s.automation as CrmStageDto['automation'],
@@ -143,6 +145,8 @@ export class CrmService {
         sequence: input.sequence,
         defaultProbability: input.defaultProbability,
         isWon: input.isWon,
+        fold: input.fold,
+        rottingDays: input.rottingDays,
         guidance: input.guidance ?? null,
         teamIds: input.teamIds,
       },
@@ -154,6 +158,8 @@ export class CrmService {
       sequence: row.sequence,
       defaultProbability: row.defaultProbability,
       isWon: row.isWon,
+      fold: row.fold,
+      rottingDays: row.rottingDays,
       guidance: row.guidance,
       teamIds: row.teamIds,
       automation: row.automation as CrmStageDto['automation'],
@@ -168,11 +174,22 @@ export class CrmService {
       const count = await this.prisma.crmTeam.count({ where: { companyId, id: { in: input.teamIds }, isArchived: false } });
       if (count !== new Set(input.teamIds).size) throw new BadRequestException('Đội ngũ không hợp lệ.');
     }
-    const row = await this.prisma.crmStage.update({
-      where: { id }, data: { ...input, automation: input.automation as Prisma.InputJsonValue | undefined },
+    const { applyProbabilityToExisting, ...stageData } = input;
+    const row = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.crmStage.update({
+        where: { id },
+        data: { ...stageData, automation: stageData.automation as Prisma.InputJsonValue | undefined },
+      });
+      if (applyProbabilityToExisting && stageData.defaultProbability !== undefined) {
+        await tx.crmLead.updateMany({
+          where: { companyId, stageId: id, isArchived: false, state: 'active' },
+          data: { probability: stageData.defaultProbability },
+        });
+      }
+      return updated;
     });
     return { id: row.id, companyId, name: row.name, sequence: row.sequence, defaultProbability: row.defaultProbability,
-      isWon: row.isWon, guidance: row.guidance, teamIds: row.teamIds, automation: row.automation as CrmStageDto['automation'] };
+      isWon: row.isWon, fold: row.fold, rottingDays: row.rottingDays, guidance: row.guidance, teamIds: row.teamIds, automation: row.automation as CrmStageDto['automation'] };
   }
 
   async deleteStage(id: string): Promise<{ id: string }> {
@@ -251,6 +268,42 @@ export class CrmService {
     }));
   }
 
+  async updateLostReason(
+    id: string,
+    input: CreateCrmLostReasonInput,
+  ): Promise<CrmLostReasonDto> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.crmLostReason.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) throw new NotFoundException('Không tìm thấy lý do không đạt.');
+    const trimmed = input.name.trim();
+    if (trimmed !== existing.name) {
+      const dup = await this.prisma.crmLostReason.findFirst({
+        where: { companyId, name: trimmed, id: { not: id } },
+      });
+      if (dup) throw new BadRequestException(`Lý do "${trimmed}" đã tồn tại.`);
+    }
+    const row = await this.prisma.crmLostReason.update({
+      where: { id },
+      data: { name: trimmed },
+    });
+    return { id: row.id, companyId: row.companyId, name: row.name };
+  }
+
+  async deleteLostReason(id: string): Promise<{ id: string }> {
+    const companyId = this.requireCompanyId();
+    const existing = await this.prisma.crmLostReason.findFirst({
+      where: { id, companyId, isArchived: false },
+    });
+    if (!existing) throw new NotFoundException('Không tìm thấy lý do không đạt.');
+    await this.prisma.crmLostReason.update({
+      where: { id },
+      data: { isArchived: true },
+    });
+    return { id };
+  }
+
   async listAssignees(): Promise<CrmAssigneeDto[]> {
     const companyId = this.requireCompanyId();
     const rows = await this.prisma.userCompany.findMany({
@@ -293,9 +346,21 @@ export class CrmService {
     input: CreateCrmLostReasonInput,
   ): Promise<CrmLostReasonDto> {
     const companyId = this.requireCompanyId();
-    const row = await this.prisma.crmLostReason.create({
-      data: { companyId, name: input.name },
+    const name = input.name.trim();
+    const existing = await this.prisma.crmLostReason.findUnique({
+      where: { companyId_name: { companyId, name } },
     });
+    if (existing && !existing.isArchived) {
+      throw new BadRequestException(`Lý do "${name}" đã tồn tại.`);
+    }
+    const row = existing
+      ? await this.prisma.crmLostReason.update({
+          where: { id: existing.id },
+          data: { isArchived: false },
+        })
+      : await this.prisma.crmLostReason.create({
+          data: { companyId, name },
+        });
     return { id: row.id, companyId: row.companyId, name: row.name };
   }
 
@@ -459,6 +524,7 @@ export class CrmService {
     const userId = this.requestContext.getUserId();
     const existing = await this.prisma.crmLead.findFirst({
       where: { id, companyId, isArchived: false },
+      include: { stage: { select: { name: true } } },
     });
     if (!existing) {
       throw new NotFoundException(`CRM Lead ${id} not found`);
@@ -470,6 +536,9 @@ export class CrmService {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.stageId !== undefined ? { stageId: input.stageId } : {}),
+        ...(input.stageId !== undefined && input.stageId !== existing.stageId
+          ? { stageChangedAt: new Date() }
+          : {}),
         ...(input.teamId !== undefined ? { teamId: input.teamId } : {}),
         ...(input.assigneeId !== undefined
           ? { assigneeId: input.assigneeId }
@@ -513,9 +582,17 @@ export class CrmService {
         authorId: userId,
         resModel: 'crm.lead',
         resId: id,
-        before: existing as unknown as Record<string, unknown>,
-        after: updated as unknown as Record<string, unknown>,
-        trackedFields: ['stageId', 'expectedRevenue', 'probability', 'state'],
+        before: {
+          stageName: existing.stage?.name ?? null,
+          expectedRevenue: existing.expectedRevenue,
+          state: existing.state,
+        },
+        after: {
+          stageName: updated.stage?.name ?? null,
+          expectedRevenue: updated.expectedRevenue,
+          state: updated.state,
+        },
+        trackedFields: ['stageName', 'expectedRevenue', 'state'],
       });
     }
 
@@ -532,6 +609,7 @@ export class CrmService {
     const [existing, stage] = await Promise.all([
       this.prisma.crmLead.findFirst({
         where: { id, companyId, isArchived: false },
+        include: { stage: { select: { name: true } } },
       }),
       this.prisma.crmStage.findFirst({
         where: { id: input.stageId, companyId, isArchived: false },
@@ -560,6 +638,7 @@ export class CrmService {
       const result = await tx.crmLead.update({
         where: { id },
         data: { stageId: stage.id, probability, state, updatedBy: userId ?? null,
+          ...(entering ? { stageChangedAt: new Date() } : {}),
           ...(entering && automation?.assigneeId ? { assigneeId: automation.assigneeId } : {}) },
         include: { stage: { select: { name: true } }, _count: { select: { saleOrders: true } } },
       });
@@ -579,9 +658,15 @@ export class CrmService {
         authorId: userId,
         resModel: 'crm.lead',
         resId: id,
-        before: existing as unknown as Record<string, unknown>,
-        after: updated as unknown as Record<string, unknown>,
-        trackedFields: ['stageId', 'probability', 'state'],
+        before: {
+          stageName: existing.stage?.name ?? null,
+          state: existing.state,
+        },
+        after: {
+          stageName: updated.stage?.name ?? null,
+          state: updated.state,
+        },
+        trackedFields: ['stageName', 'state'],
       });
     }
 
@@ -594,6 +679,7 @@ export class CrmService {
 
     const existing = await this.prisma.crmLead.findFirst({
       where: { id, companyId, isArchived: false },
+      include: { stage: { select: { name: true } } },
     });
     if (!existing) throw new NotFoundException(`CRM Lead ${id} not found`);
 
@@ -621,9 +707,15 @@ export class CrmService {
         authorId: userId,
         resModel: 'crm.lead',
         resId: id,
-        before: existing as unknown as Record<string, unknown>,
-        after: updated as unknown as Record<string, unknown>,
-        trackedFields: ['stageId', 'probability', 'state'],
+        before: {
+          stageName: existing.stage?.name ?? null,
+          state: existing.state,
+        },
+        after: {
+          stageName: updated.stage?.name ?? null,
+          state: updated.state,
+        },
+        trackedFields: ['stageName', 'state'],
       });
     }
 
@@ -636,6 +728,7 @@ export class CrmService {
 
     const existing = await this.prisma.crmLead.findFirst({
       where: { id, companyId, isArchived: false },
+      include: { lostReason: { select: { name: true } } },
     });
     if (!existing) throw new NotFoundException(`CRM Lead ${id} not found`);
 
@@ -650,6 +743,7 @@ export class CrmService {
       },
       include: {
         stage: { select: { name: true } },
+        lostReason: { select: { name: true } },
         _count: { select: { saleOrders: true } },
       },
     });
@@ -660,9 +754,15 @@ export class CrmService {
         authorId: userId,
         resModel: 'crm.lead',
         resId: id,
-        before: existing as unknown as Record<string, unknown>,
-        after: updated as unknown as Record<string, unknown>,
-        trackedFields: ['state', 'probability', 'lostReasonId'],
+        before: {
+          state: existing.state,
+          lostReasonName: existing.lostReason?.name ?? null,
+        },
+        after: {
+          state: updated.state,
+          lostReasonName: updated.lostReason?.name ?? null,
+        },
+        trackedFields: ['state', 'lostReasonName'],
       });
     }
 
@@ -714,6 +814,7 @@ export class CrmService {
     tags: string[];
     customFields: Prisma.JsonValue;
     isArchived: boolean;
+    stageChangedAt?: Date;
     createdAt: Date;
     updatedAt: Date;
     _count?: { saleOrders: number };
@@ -744,6 +845,7 @@ export class CrmService {
       quotationCount: row._count?.saleOrders ?? 0,
       customFields: (row.customFields as Record<string, unknown>) ?? {},
       isArchived: row.isArchived,
+      stageChangedAt: row.stageChangedAt?.toISOString() ?? row.updatedAt.toISOString(),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

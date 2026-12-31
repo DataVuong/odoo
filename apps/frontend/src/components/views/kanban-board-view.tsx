@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Plus, ChevronsRight } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 export interface KanbanColumn<T> {
   id: string;
@@ -302,10 +302,16 @@ export function KanbanBoardView<T extends { id: string }>({
             </DroppableColumn>
           );
         })}
-        {onAddColumn && <button type="button" title="Thêm giai đoạn" aria-label="Thêm giai đoạn" onClick={onAddColumn}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#714b67] hover:bg-slate-100">
-          <ChevronsRight className="h-5 w-5" />
-        </button>}
+        {onAddColumn && (
+          <button
+            type="button"
+            onClick={onAddColumn}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-[#714b67]/40 bg-white px-3 text-xs font-semibold text-[#714b67] transition hover:border-[#714b67] hover:bg-[#714b67]/5"
+          >
+            <Plus className="h-4 w-4" />
+            Thêm giai đoạn
+          </button>
+        )}
       </div>
     </DndContext>
   );

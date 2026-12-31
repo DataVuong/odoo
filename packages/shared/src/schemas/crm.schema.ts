@@ -11,10 +11,13 @@ export const CreateCrmStageSchema = z.object({
   sequence: z.number().int().min(0).default(10),
   defaultProbability: z.number().min(0).max(100).default(10),
   isWon: z.boolean().default(false),
+  fold: z.boolean().default(false),
+  rottingDays: z.number().int().min(0).max(365).default(0),
   guidance: z.string().nullable().optional(),
   teamIds: z.array(z.string().uuid()).default([]),
 });
 export const UpdateCrmStageSchema = CreateCrmStageSchema.partial().extend({
+  applyProbabilityToExisting: z.boolean().optional(),
   automation: z.object({
     assigneeId: z.string().uuid().optional(),
     activitySummary: z.string().trim().min(1).optional(),
@@ -85,6 +88,8 @@ export interface CrmStageDto {
   sequence: number;
   defaultProbability: number;
   isWon: boolean;
+  fold?: boolean;
+  rottingDays?: number;
   guidance?: string | null;
   teamIds?: string[];
   automation?: { assigneeId?: string; activitySummary?: string; activityDays?: number };
@@ -139,6 +144,7 @@ export interface CrmLeadDto {
   quotationCount?: number;
   customFields: Record<string, unknown>;
   isArchived: boolean;
+  stageChangedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

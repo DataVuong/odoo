@@ -47,14 +47,33 @@ export interface MailMessageDto {
   createdAt: string;
 }
 
-export const MailActivityTypeSchema = z.enum([
-  'todo',
-  'call',
-  'email',
-  'meeting',
-]);
+export const MailActivityTypeSchema = z.string().trim().min(1);
 
 export type MailActivityType = z.infer<typeof MailActivityTypeSchema>;
+
+export const CreateMailActivityTypeSchema = z.object({
+  name: z.string().trim().min(1, 'Tên loại hoạt động không được để trống'),
+  defaultSummary: z.string().trim().optional().nullable(),
+  delayDays: z.number().int().min(0).max(365).default(0),
+});
+export type CreateMailActivityTypeInput = z.infer<
+  typeof CreateMailActivityTypeSchema
+>;
+
+export const UpdateMailActivityTypeSchema =
+  CreateMailActivityTypeSchema.partial();
+export type UpdateMailActivityTypeInput = z.infer<
+  typeof UpdateMailActivityTypeSchema
+>;
+
+export interface MailActivityTypeDto {
+  id: string;
+  companyId: string;
+  name: string;
+  code: string;
+  defaultSummary?: string | null;
+  delayDays: number;
+}
 
 export const MailActivityStateSchema = z.enum([
   'planned',
@@ -77,9 +96,10 @@ export const CreateMailActivitySchema = z.object({
 export type CreateMailActivityInput = z.infer<typeof CreateMailActivitySchema>;
 
 export const UpdateMailActivitySchema = z.object({
+  activityType: MailActivityTypeSchema.optional(),
   state: MailActivityStateSchema.optional(),
   summary: z.string().min(1).optional(),
-  note: z.string().optional(),
+  note: z.string().nullable().optional(),
   dueDate: z.string().datetime().optional(),
   assigneeId: z.string().uuid().optional(),
 });

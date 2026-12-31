@@ -126,6 +126,23 @@ export class CrmController {
     return this.crmService.createLostReason(parsed.data);
   }
 
+  @Patch('lost-reasons/:id')
+  @RequirePermission('crm.crm_lead.write')
+  updateLostReason(
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<CrmLostReasonDto> {
+    const parsed = CreateCrmLostReasonSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.crmService.updateLostReason(id, parsed.data);
+  }
+
+  @Delete('lost-reasons/:id')
+  @RequirePermission('crm.crm_lead.write')
+  deleteLostReason(@Param('id') id: string): Promise<{ id: string }> {
+    return this.crmService.deleteLostReason(id);
+  }
+
   @Get('leads')
   @RequirePermission('crm.crm_lead.read')
   listLeads(

@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CreatePartnerSchema, type PartnerDto } from '@erp/shared';
-import { Archive, Building2, Mail, Phone, RotateCcw, User } from 'lucide-react';
+import {
+  CreateCompanyUserSchema,
+  CreatePartnerSchema,
+  type CompanyUserDto,
+  type PartnerDto,
+  type RoleDto,
+} from '@erp/shared';
+import { Archive, Building2, Mail, Phone, RotateCcw, User, X } from 'lucide-react';
 import { ProtectedShell } from '@/components/layout/protected-shell';
 import {
   ControlPanel,
@@ -14,20 +21,148 @@ import {
 import { ContactDataMenu } from './data-menu';
 import { apiFetch, ApiError } from '@/lib/api-client';
 
-export default function ContactsPage() {
+function ContactsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlPartnerId = searchParams.get('id');
+  const urlIsNew = searchParams.get('new') === '1';
+  const urlView = searchParams.get('view') === 'kanban' ? 'kanban' : 'list';
+  const urlArchived = searchParams.get('archived') === '1';
+  const urlFiltersParam = searchParams.get('filters');
+
   const [partners, setPartners] = useState<PartnerDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [viewMode, setViewMode] = useState<ErpViewMode>('list');
+  const [activeFilters, setActiveFilters] = useState<string[]>(() =>
+    urlFiltersParam ? urlFiltersParam.split(',').filter(Boolean) : [],
+  );
+  const [viewMode, setViewMode] = useState<ErpViewMode>(urlView);
   const [selected, setSelected] = useState<PartnerDto | null>(null);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const syncUrl = useCallback(
+    (
+      next: {
+        id?: string | null;
+        isNew?: boolean;
+        view?: ErpViewMode;
+        archived?: boolean;
+        filters?: string[];
+      },
+      mode: 'push' | 'replace' = 'push',
+    ) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next.id !== undefined) {
+        if (next.id) {
+          params.set('id', next.id);
+          params.delete('new');
+        } else {
+          params.delete('id');
+        }
+      }
+      if (next.isNew !== undefined) {
+        if (next.isNew) {
+          params.set('new', '1');
+          params.delete('id');
+        } else {
+          params.delete('new');
+        }
+      }
+      if (next.view !== undefined) {
+        if (next.view === 'list') params.delete('view');
+        else params.set('view', next.view);
+      }
+      if (next.archived !== undefined) {
+        if (next.archived) params.set('archived', '1');
+        else params.delete('archived');
+      }
+      if (next.filters !== undefined) {
+        if (next.filters.length === 0) params.delete('filters');
+        else params.set('filters', next.filters.join(','));
+      }
+      const qs = params.toString();
+      const target = qs ? `/contacts?${qs}` : '/contacts';
+      if (mode === 'replace') router.replace(target, { scroll: false });
+      else router.push(target, { scroll: false });
+    },
+    [router, searchParams],
+  );
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Grant login account modal (for employee contacts)
+  const [grantOpen, setGrantOpen] = useState(false);
+  const [grantRoles, setGrantRoles] = useState<RoleDto[]>([]);
+  const [grantForm, setGrantForm] = useState({
+    fullName: '',
+    email: '',
+    password: '',
+    roleId: '',
+  });
+  const [grantError, setGrantError] = useState<string | null>(null);
+  const [granting, setGranting] = useState(false);
+
+  const openGrantModal = async (partner: PartnerDto) => {
+    setGrantError(null);
+    setGrantForm({
+      fullName: partner.name,
+      email: partner.email ?? '',
+      password: '',
+      roleId: '',
+    });
+    setGrantOpen(true);
+    try {
+      const roles = await apiFetch<RoleDto[]>('/settings/roles');
+      setGrantRoles(roles);
+      const staff = roles.find((r) => r.name.toLowerCase() !== 'administrator');
+      if (staff) {
+        setGrantForm((f) => ({ ...f, roleId: f.roleId || staff.id }));
+      }
+    } catch {
+      setGrantRoles([]);
+    }
+  };
+
+  const handleGrantAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGrantError(null);
+    const parsed = CreateCompanyUserSchema.safeParse({
+      fullName: grantForm.fullName,
+      email: grantForm.email,
+      password: grantForm.password,
+      roleIds: grantForm.roleId ? [grantForm.roleId] : [],
+    });
+    if (!parsed.success) {
+      const firstErr = Object.values(parsed.error.flatten().fieldErrors)
+        .flat()
+        .find(Boolean);
+      setGrantError(firstErr || 'Thông tin tài khoản không hợp lệ.');
+      return;
+    }
+    setGranting(true);
+    try {
+      const created = await apiFetch<CompanyUserDto>('/settings/users', {
+        method: 'POST',
+        body: JSON.stringify(parsed.data),
+      });
+      setGrantOpen(false);
+      setNotice(
+        `Đã cấp tài khoản "${created.email}" cho ${created.fullName}. Nhân viên này đã có thể chọn trong Nhân viên phụ trách của CRM.`,
+      );
+    } catch (err) {
+      setGrantError(
+        err instanceof ApiError ? err.message : 'Cấp tài khoản thất bại.',
+      );
+    } finally {
+      setGranting(false);
+    }
+  };
 
   const [form, setForm] = useState({
     name: '',
+    companyName: '',
     isCompany: true,
     isCustomer: true,
     isVendor: false,
@@ -39,7 +174,7 @@ export default function ContactsPage() {
     city: '',
   });
 
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useState(urlArchived);
 
   const loadPartners = useCallback(async () => {
     setLoading(true);
@@ -73,60 +208,106 @@ export default function ContactsPage() {
         p.name.toLowerCase().includes(q) ||
         (p.email ?? '').toLowerCase().includes(q) ||
         (p.phone ?? '').toLowerCase().includes(q) ||
-        (p.taxCode ?? '').toLowerCase().includes(q)
+        (p.taxCode ?? '').toLowerCase().includes(q) ||
+        String(p.customFields?.companyName ?? '').toLowerCase().includes(q)
       );
     });
   }, [partners, search, activeFilters]);
 
-  const openNew = () => {
-    setSelected(null);
-    setCreating(true);
-    setFieldErrors({});
-    setError(null);
-    setForm({
-      name: '',
-      isCompany: true,
-      isCustomer: true,
-      isVendor: false,
-      isEmployee: false,
-      taxCode: '',
-      email: '',
-      phone: '',
-      street: '',
-      city: '',
-    });
-  };
+  const openNew = useCallback(
+    (updateUrl = true) => {
+      setSelected(null);
+      setCreating(true);
+      setFieldErrors({});
+      setError(null);
+      setForm({
+        name: '',
+        companyName: '',
+        isCompany: true,
+        isCustomer: true,
+        isVendor: false,
+        isEmployee: false,
+        taxCode: '',
+        email: '',
+        phone: '',
+        street: '',
+        city: '',
+      });
+      if (updateUrl) syncUrl({ isNew: true, id: null });
+    },
+    [syncUrl],
+  );
 
-  const openEdit = (p: PartnerDto) => {
-    setCreating(false);
-    setSelected(p);
-    setFieldErrors({});
-    setError(null);
-    setForm({
-      name: p.name,
-      isCompany: p.isCompany,
-      isCustomer: p.isCustomer,
-      isVendor: p.isVendor,
-      isEmployee: p.isEmployee,
-      taxCode: p.taxCode ?? '',
-      email: p.email ?? '',
-      phone: p.phone ?? '',
-      street: p.street ?? '',
-      city: p.city ?? '',
-    });
-  };
+  const openEdit = useCallback(
+    (p: PartnerDto, updateUrl = true) => {
+      setCreating(false);
+      setSelected(p);
+      setFieldErrors({});
+      setError(null);
+      setForm({
+        name: p.name,
+        companyName: String(p.customFields?.companyName ?? ''),
+        isCompany: p.isCompany,
+        isCustomer: p.isCustomer,
+        isVendor: p.isVendor,
+        isEmployee: p.isEmployee,
+        taxCode: p.taxCode ?? '',
+        email: p.email ?? '',
+        phone: p.phone ?? '',
+        street: p.street ?? '',
+        city: p.city ?? '',
+      });
+      if (updateUrl) syncUrl({ id: p.id, isNew: false });
+    },
+    [syncUrl],
+  );
+
+  useEffect(() => {
+    setViewMode(urlView);
+  }, [urlView]);
+
+  useEffect(() => {
+    setShowArchived(urlArchived);
+  }, [urlArchived]);
+
+  useEffect(() => {
+    setActiveFilters(
+      urlFiltersParam ? urlFiltersParam.split(',').filter(Boolean) : [],
+    );
+  }, [urlFiltersParam]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (urlPartnerId) {
+      const found = partners.find((p) => p.id === urlPartnerId);
+      if (found && selected?.id !== found.id) {
+        openEdit(found, false);
+      }
+    } else if (urlIsNew) {
+      if (!creating) openNew(false);
+    } else if (selected || creating) {
+      setSelected(null);
+      setCreating(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, urlPartnerId, urlIsNew, partners]);
 
   const handleSave = async () => {
     setError(null);
     setFieldErrors({});
+    const { companyName, ...restForm } = form;
     const payload = {
-      ...form,
+      ...restForm,
       name: form.name.trim(),
       taxCode: form.taxCode.trim() || null,
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
       street: form.street.trim() || null,
       city: form.city.trim() || null,
+      customFields: {
+        ...(selected?.customFields ?? {}),
+        companyName: companyName.trim() || null,
+      },
     };
 
     const parsed = CreatePartnerSchema.safeParse(payload);
@@ -144,19 +325,19 @@ export default function ContactsPage() {
     setSaving(true);
     try {
       if (selected) {
-        const updated = await apiFetch<PartnerDto>(`/contacts/${selected.id}`, {
+        await apiFetch<PartnerDto>(`/contacts/${selected.id}`, {
           method: 'PATCH',
           body: JSON.stringify(parsed.data),
         });
-        setSelected(updated);
       } else {
-        const created = await apiFetch<PartnerDto>('/contacts', {
+        await apiFetch<PartnerDto>('/contacts', {
           method: 'POST',
           body: JSON.stringify(parsed.data),
         });
-        setCreating(false);
-        setSelected(created);
       }
+      setCreating(false);
+      setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadPartners();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lưu thất bại.');
@@ -171,6 +352,7 @@ export default function ContactsPage() {
     try {
       await apiFetch(`/contacts/${selected.id}`, { method: 'DELETE' });
       setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadPartners();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Lưu trữ thất bại.');
@@ -185,6 +367,7 @@ export default function ContactsPage() {
     try {
       await apiFetch(`/contacts/${id}/restore`, { method: 'POST' });
       setSelected(null);
+      syncUrl({ id: null, isNew: false }, 'replace');
       await loadPartners();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Khôi phục thất bại.');
@@ -207,6 +390,11 @@ export default function ContactsPage() {
           {row.original.name}
         </div>
       ),
+    },
+    {
+      id: 'companyName',
+      header: 'Tên công ty',
+      cell: ({ row }) => String(row.original.customFields?.companyName ?? '') || '—',
     },
     { accessorKey: 'email', header: 'Email' },
     { accessorKey: 'phone', header: 'Điện thoại' },
@@ -248,6 +436,7 @@ export default function ContactsPage() {
             onClick: () => {
               setSelected(null);
               setCreating(false);
+              syncUrl({ id: null, isNew: false });
             },
           },
           ...(isFormOpen
@@ -255,7 +444,7 @@ export default function ContactsPage() {
             : []),
         ]}
         newLabel="Mới"
-        onNew={openNew}
+        onNew={() => openNew()}
         searchQuery={search}
         onSearchChange={setSearch}
         filters={[
@@ -270,23 +459,32 @@ export default function ContactsPage() {
         ]}
         onToggleFilter={(id) => {
           if (id === 'archived') {
-            setShowArchived((prev) => !prev);
+            const next = !showArchived;
+            setShowArchived(next);
+            syncUrl({ archived: next, id: null, isNew: false }, 'replace');
             return;
           }
-          setActiveFilters((prev) =>
-            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-          );
+          const next = activeFilters.includes(id)
+            ? activeFilters.filter((x) => x !== id)
+            : [...activeFilters, id];
+          setActiveFilters(next);
+          syncUrl({ filters: next }, 'replace');
         }}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={(mode) => {
+          setViewMode(mode);
+          syncUrl({ view: mode }, 'replace');
+        }}
         enabledViews={isFormOpen ? [] : ['list', 'kanban']}
         extraActions={
           <button
             type="button"
             onClick={() => {
+              const next = !showArchived;
               setSelected(null);
               setCreating(false);
-              setShowArchived((prev) => !prev);
+              setShowArchived(next);
+              syncUrl({ archived: next, id: null, isNew: false }, 'replace');
             }}
             className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition ${
               showArchived
@@ -315,6 +513,19 @@ export default function ContactsPage() {
         </div>
       )}
 
+      {notice && (
+        <div className="flex w-full items-center justify-between border-b border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-700 sm:px-6">
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-emerald-700 hover:opacity-70"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {isFormOpen ? (
         <FormViewShell
           title={selected ? form.name : 'Đối tác mới'}
@@ -328,6 +539,16 @@ export default function ContactsPage() {
             },
             ...(selected
               ? [
+                  ...(selected.isEmployee && !selected.isArchived
+                    ? [
+                        {
+                          label: 'Cấp tài khoản',
+                          variant: 'secondary' as const,
+                          disabled: saving,
+                          onClick: () => void openGrantModal(selected),
+                        },
+                      ]
+                    : []),
                   selected.isArchived
                     ? {
                         label: 'Khôi phục',
@@ -349,6 +570,7 @@ export default function ContactsPage() {
               onClick: () => {
                 setSelected(null);
                 setCreating(false);
+                syncUrl({ id: null, isNew: false });
               },
             },
           ]}
@@ -371,6 +593,19 @@ export default function ContactsPage() {
                 {fieldErrors.name && (
                   <p className="mt-1 text-xs text-rose-600">{fieldErrors.name}</p>
                 )}
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Tên công ty
+                </label>
+                <input
+                  value={form.companyName}
+                  onChange={(e) =>
+                    setForm({ ...form, companyName: e.target.value })
+                  }
+                  placeholder="Ví dụ: Công ty TNHH ABC"
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                />
               </div>
               <div className="flex flex-wrap gap-4 pt-1 text-xs">
                 <label className="flex items-center gap-1.5">
@@ -578,11 +813,133 @@ export default function ContactsPage() {
             columns={columns}
             enableCsvExport
             csvFileName="contacts.csv"
-            onRowClick={openEdit}
+            onRowClick={(p) => openEdit(p)}
           />
         </div>
       )}
+
+      {/* Modal: Cấp tài khoản đăng nhập cho nhân viên */}
+      {grantOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+          <form
+            role="dialog"
+            aria-modal="true"
+            onSubmit={(e) => void handleGrantAccount(e)}
+            className="w-full max-w-md space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                Cấp tài khoản đăng nhập
+              </h3>
+              <button
+                type="button"
+                onClick={() => setGrantOpen(false)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Tạo tài khoản ERP từ danh bạ nhân viên này để có thể đăng nhập và
+              chọn làm <strong>Nhân viên phụ trách</strong> trong CRM.
+            </p>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Họ tên *
+              </label>
+              <input
+                required
+                value={grantForm.fullName}
+                onChange={(e) =>
+                  setGrantForm((f) => ({ ...f, fullName: e.target.value }))
+                }
+                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Email đăng nhập *
+              </label>
+              <input
+                type="email"
+                required
+                value={grantForm.email}
+                onChange={(e) =>
+                  setGrantForm((f) => ({ ...f, email: e.target.value }))
+                }
+                placeholder="vd: nhanvien@company.com"
+                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Mật khẩu * (tối thiểu 6 ký tự)
+              </label>
+              <input
+                type="password"
+                autoFocus
+                required
+                minLength={6}
+                value={grantForm.password}
+                onChange={(e) =>
+                  setGrantForm((f) => ({ ...f, password: e.target.value }))
+                }
+                placeholder="••••••"
+                className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              />
+            </div>
+            {grantRoles.length > 0 && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Vai trò
+                </label>
+                <select
+                  value={grantForm.roleId}
+                  onChange={(e) =>
+                    setGrantForm((f) => ({ ...f, roleId: e.target.value }))
+                  }
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                >
+                  <option value="">-- Chưa gán vai trò --</option>
+                  {grantRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {grantError && (
+              <p className="text-xs font-medium text-rose-600">{grantError}</p>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setGrantOpen(false)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={granting}
+                className="rounded-md bg-[#714b67] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#5e3d56] disabled:opacity-50"
+              >
+                {granting ? 'Đang tạo...' : 'Cấp tài khoản'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </ProtectedShell>
+  );
+}
+
+export default function ContactsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ContactsPageContent />
+    </Suspense>
   );
 }
 
